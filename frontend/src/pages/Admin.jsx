@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import {
-  adminList,
-  adminCreate,
-  adminUpdate,
-  adminDelete,
-  adminStats,
+import { 
+  adminList, 
+  adminCreate, 
+  adminUpdate, 
+  adminDelete, 
+  adminStats, 
+  adminListCourseJournal, 
+  isLoggedIn, 
+  logout, 
 } from "../api";
 import { useNavigate } from "react-router-dom";
-import { isLoggedIn } from "../api";
-import { logout } from "../api";
+
 
 const POS = ["noun", "verb", "adj", "adv", "prep", "pron", "conj", "det", "interj"];
 const ARTICLES = ["", "der", "die", "das"];
@@ -53,24 +55,44 @@ export default function Admin() {
   const [pos, setPos] = useState("");
   const [vocabCount, setVocabCount] = useState(0);
 
+  const [journalCount, setJournalCount] = useState(0); 
+  const [publishedJournalCount, setPublishedJournalCount] = useState(0); 
+  const [privateJournalCount, setPrivateJournalCount] = useState(0);
+
   async function loadVocab() {
     const data = await adminList(pos || undefined);
     setItems(data);
   }
 
   async function loadCounts() {
+    setErr("");
+
     try {
-      const stats = await adminStats();
+      const [stats, journalData] = await Promise.all([
+        adminStats(),
+        adminListCourseJournal({
+          page: 1,
+          per_page: 1,
+        }),
+      ]);
 
-      setItems((current) => current);
       setStoriesCount(stats.stories_count || 0);
-
-      // Store real vocab count separately
       setVocabCount(stats.vocab_count || 0);
-    } catch {
-      setErr("Could not load admin dashboard.");
+
+      setJournalCount(journalData.counts?.total || 0);
+      setPublishedJournalCount(
+        journalData.counts?.published || 0,
+      );
+      setPrivateJournalCount(
+        journalData.counts?.private || 0,
+      );
+    } catch (error) {
+      setErr(
+        error.message || "Could not load admin dashboard.",
+      );
     }
   }
+
 
   useEffect(() => {
     if (!isLoggedIn()) {
@@ -194,7 +216,7 @@ export default function Admin() {
         )}
 
         {view === "dashboard" && (
-          <div className="grid md:grid-cols-2 gap-5">
+          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
             <button
               onClick={() => setView("vocab")}
               className={cardCls}
@@ -256,6 +278,53 @@ export default function Admin() {
                 </div>
               </div>
             </button>
+
+            <button
+              onClick={() => navigate("/admin/course-journal")}
+              className={cardCls}
+            >
+              <div className="flex items-start gap-4">
+                <div className="text-4xl">🗓️</div>
+
+                <div className="flex-1">
+                  <p className="text-gold font-body text-xs uppercase tracking-[0.18em] mb-2">
+                    Berufssprache B2
+                  </p>
+
+                  <h2 className="font-display font-bold text-cream text-2xl mb-2">
+                    Course Journal
+                  </h2>
+
+                  <p className="text-cream/45 font-body text-sm leading-6 mb-5">
+                    Record daily lessons, homework, vocabulary,
+                    grammar, speaking, reading, listening, and writing
+                    practice.
+                  </p>
+
+                  <div className="text-cream font-display text-4xl">
+                    {journalCount}
+
+                    <span className="text-cream/30 text-base font-body ml-2">
+                      lessons
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-3 mt-4 text-xs font-body">
+                    <span className="text-green-300 border border-green-400/20 bg-green-500/5 rounded-full px-3 py-1">
+                      {publishedJournalCount} published
+                    </span>
+
+                    <span className="text-cream/50 border border-gold-border rounded-full px-3 py-1">
+                      {privateJournalCount} private
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </button>
+
+
+
+
           </div>
         )}
 

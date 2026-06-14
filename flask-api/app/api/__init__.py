@@ -4,6 +4,7 @@ from .admin.auth import  auth_bp
 from .admin.routes import bp as admin_bp
 from .admin.stories_route import stories_bp
 from .vocab import vocab_bp
+from .admin.course_journal import course_journal_bp
 
 def register_blueprints(app):
     app.register_blueprint(health_bp)
@@ -12,3 +13,4 @@ def register_blueprints(app):
     app.register_blueprint(admin_bp)
     app.register_blueprint(vocab_bp)
     app.register_blueprint(stories_bp)
+    app.register_blueprint(course_journal_bp)

@@ -111,7 +111,7 @@ class Story(db.Model):
         "Vocab",
         secondary=story_vocab,
         backref=db.backref("stories", lazy="dynamic"),
-        lazy="joined",
+        lazy="selectin",
     )
     difficulty = db.Column(db.String(20), nullable=True)
 
@@ -131,5 +131,131 @@ class Story(db.Model):
 
         if include_vocab:
             data["vocab_items"] = [vocab.to_dict() for vocab in self.vocab_items]
+
+        return data
+    
+
+course_journal_vocab = db.Table(
+    "course_journal_vocab",
+    db.Column("journal_entry_id", db.Integer, db.ForeignKey("course_journal_entries.id", ondelete="CASCADE",),primary_key=True,),
+    db.Column("vocab_id", db.Integer, db.ForeignKey( "gerengvocab.id",ondelete="CASCADE",), primary_key=True,),
+    db.Column( "created_at",  db.DateTime, server_default=func.now(), nullable=False, ),
+    db.Index(
+        "ix_course_journal_vocab_vocab_id",
+        "vocab_id",
+    ),
+)
+
+class CourseJournalEntry(db.Model):
+    __tablename__ = "course_journal_entries"
+
+    id = db.Column(db.Integer, primary_key=True)
+    lesson_date = db.Column( db.Date,  nullable=False, index=True,  )
+    title = db.Column( db.String(200),  nullable=False,  )
+    slug = db.Column( db.String(255), nullable=False, unique=True, )
+    course_week = db.Column(db.Integer, nullable=True, index=True,  )
+    topics = db.Column(db.Text, nullable=True)
+    grammar = db.Column(db.Text, nullable=True)
+    speaking_practice = db.Column(db.Text, nullable=True)
+    reading_practice = db.Column(db.Text, nullable=True)
+    listening_practice = db.Column(db.Text, nullable=True)
+    writing_practice = db.Column(db.Text, nullable=True)
+    homework = db.Column(db.Text, nullable=True)
+    reflection = db.Column(db.Text, nullable=True)
+    improvement_notes = db.Column(db.Text, nullable=True)
+    vocabulary_notes = db.Column(db.Text, nullable=True)
+    resources = db.Column(db.Text, nullable=True)
+
+    # Visible only through protected admin endpoints.
+    admin_notes = db.Column(db.Text, nullable=True)
+    is_published = db.Column( db.Boolean, nullable=False, default=False, server_default=db.false(), index=True,)
+
+    published_at = db.Column(
+        db.DateTime,
+        nullable=True,
+    )
+    created_at = db.Column(
+        db.DateTime,
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at = db.Column(
+        db.DateTime,
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    vocab_items = db.relationship(
+        "Vocab",
+        secondary=course_journal_vocab,
+        backref=db.backref("journal_entries", lazy="dynamic", ),
+        lazy="selectin",
+    )
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "course_week IS NULL OR course_week > 0",
+            name="ck_course_journal_course_week_positive",
+        ),
+        db.Index(
+            "ix_course_journal_public_date",
+            "is_published",
+            "lesson_date",
+        ),
+    )
+
+    def to_dict(self, include_vocab=True, admin=False):
+        data = {
+            "id": self.id,
+            "lesson_date": (
+                self.lesson_date.isoformat()
+                if self.lesson_date
+                else None
+            ),
+            "title": self.title,
+            "slug": self.slug,
+            "course_week": self.course_week,
+            "topics": self.topics,
+            "grammar": self.grammar,
+            "speaking_practice": self.speaking_practice,
+            "reading_practice": self.reading_practice,
+            "listening_practice": self.listening_practice,
+            "writing_practice": self.writing_practice,
+            "homework": self.homework,
+            "reflection": self.reflection,
+            "improvement_notes": self.improvement_notes,
+            "vocabulary_notes": self.vocabulary_notes,
+            "resources": self.resources,
+            "published_at": (
+                self.published_at.isoformat()
+                if self.published_at
+                else None
+            ),
+            "updated_at": (
+                self.updated_at.isoformat()
+                if self.updated_at
+                else None
+            ),
+        }
+
+        if include_vocab:
+            data["vocab_items"] = [
+                vocab.to_dict()
+                for vocab in self.vocab_items
+            ]
+
+        if admin:
+            data.update(
+                {
+                    "is_published": self.is_published,
+                    "admin_notes": self.admin_notes,
+                    "created_at": (
+                        self.created_at.isoformat()
+                        if self.created_at
+                        else None
+                    ),
+                }
+            )
 
         return data
