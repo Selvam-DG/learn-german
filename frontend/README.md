@@ -1,260 +1,406 @@
+# German–English Learning Frontend
 
-#  German-English Vocabulary Frontend
+A React and TailwindCSS frontend for vocabulary learning, German story typing practice, and the Berufssprache B2 course journal.
 
-A modern React + TailwindCSS frontend for the German–English Vocabulary Learning Application.
+## Features
 
-This frontend provides:
+### Public Features
 
-- Admin dashboard (JWT authentication)
-- Vocabulary management (Create / Edit / Delete)
-- Daily vocabulary learning
-- Filtering by part of speech
-- Production-ready Nginx deployment
-- Dockerized build process
+* Homepage
+* German–English vocabulary search
+* Alphabetical vocabulary browsing
+* Random vocabulary practice
+* Daily vocabulary practice
+* German story reading
+* Ten-minute story typing practice
+* Typing accuracy display
+* Public Berufssprache B2 journal
+* Journal search and filters
+* Public journal lesson details
+* Linked vocabulary displays
+
+### Administrator Features
+
+* JWT login
+* Automatic access-token refresh
+* Protected routes
+* Vocabulary management
+* Story management
+* Story vocabulary linking
+* Journal management
+* Journal vocabulary linking
+* Private and published journal states
+* Journal preview
+* Journal search, filters, sorting, and pagination
+* Administrator dashboard counts
 
 ---
 
-# Architecture Overview
+## Technology Stack
 
-The frontend is built with:
+| Layer                 | Technology   |
+| --------------------- | ------------ |
+| UI framework          | React        |
+| Build tool            | Vite         |
+| Routing               | React Router |
+| Styling               | TailwindCSS  |
+| HTTP client           | Fetch API    |
+| Production web server | Nginx        |
+| Deployment            | Docker       |
 
-- React (Vite)
-- TailwindCSS
-- Fetch API
-- Nginx (production serving)
-- Docker (multi-stage build)
+---
 
-```
+## Project Structure
 
+```text
 frontend/
-│
 ├── src/
+│   ├── api/
+│   │   ├── auth.js
+│   │   ├── client.js
+│   │   ├── course-journal.js
+│   │   ├── stories.js
+│   │   └── vocab.js
 │   ├── pages/
 │   │   ├── Admin.jsx
+│   │   ├── AdminCourseJournal.jsx
+│   │   ├── AdminStories.jsx
+│   │   ├── CourseJournal.jsx
+│   │   ├── CourseJournalDetail.jsx
+│   │   ├── Home.jsx
+│   │   ├── Learn.jsx
 │   │   ├── Login.jsx
-│   │   └── Learn.jsx
+│   │   ├── Stories.jsx
+│   │   └── Vocabulary.jsx
 │   ├── api.js
 │   ├── App.jsx
 │   └── main.jsx
-│
 ├── public/
 ├── nginx.conf
 ├── Dockerfile
 ├── package.json
 └── README.md
-
 ```
 
 ---
 
-# Tech Stack
+## API Organization
 
-| Layer        | Technology |
-|--------------|------------|
-| Framework    | React |
-| Build Tool   | Vite |
-| Styling      | TailwindCSS |
-| HTTP Client  | Fetch API |
-| Web Server   | Nginx |
-| Deployment   | Docker |
+The frontend API implementation is separated by feature:
 
----
-
-#  API Communication
-
-The frontend communicates with the backend through a proxy:
-
+```text
+src/api/client.js
+src/api/auth.js
+src/api/vocab.js
+src/api/stories.js
+src/api/course-journal.js
 ```
 
-/api → [http://backend:5050/](http://backend:5050/)
-
-````
-
-Example:
+`src/api.js` is a central export file:
 
 ```javascript
-fetch("/api/vocab/daily?n=10");
-````
+export * from "./api/client";
+export * from "./api/auth";
+export * from "./api/vocab";
+export * from "./api/stories";
+export * from "./api/course-journal";
+```
 
-This allows:
+Existing components can continue importing from:
 
-* No hardcoded VM IP
-* No CORS issues in production
-* Clean separation between frontend and backend
-
----
-
-# Authentication Flow
-
-1. Admin logs in via `/auth/login`
-2. JWT token stored in `localStorage`
-3. Token sent with:
-
-   ```
-   Authorization: Bearer <token>
-   ```
-4. Protected admin routes require valid JWT
+```javascript
+import {
+  adminListStories,
+  listCourseJournal,
+  isLoggedIn,
+} from "../api";
+```
 
 ---
 
-#  Core Pages
+## Application Routes
 
-##  Learn Page
+### Public routes
 
-Features:
+```text
+/
+ /vocabulary
+ /learn
+ /stories
+ /course-journal
+ /course-journal/:slug
+ /login
+```
+
+### Protected administrator routes
+
+```text
+/admin
+/admin/stories
+/admin/course-journal
+```
+
+Protected routes use the existing `RequireAuth` component.
+
+---
+
+## Authentication
+
+1. Administrator submits credentials to `/admin/login`.
+2. Access and refresh tokens are saved in browser storage.
+3. Protected requests send:
+
+```http
+Authorization: Bearer <access-token>
+```
+
+4. A `401` response triggers a refresh request through `/admin/refresh`.
+5. If refresh fails, stored tokens are cleared and the user is redirected to `/login`.
+
+Tokens must never be printed in logs or included in URLs.
+
+---
+
+## Main Pages
+
+### Homepage
+
+* Vocabulary search
+* Navigation to vocabulary learning
+* Navigation to stories
+* Navigation to the B2 course journal
+* Featured German words
+
+### Vocabulary
+
+* German-to-English search
+* English-to-German search
+* A–Z browsing
+* Vocabulary details
+
+### Learn
 
 * Random vocabulary
 * Daily vocabulary
-* Filter by part of speech
-* Adjustable word count (5 / 10 / 20)
-* Displays article, plural, phrases
+* Part-of-speech filters
+* Adjustable learning set size
+
+### Stories
+
+* Story list
+* Story details
+* Linked vocabulary
+* Important learning points
+* Ten-minute typing exercise
+* Accuracy calculation
+
+### Administrator dashboard
+
+* Vocabulary statistics
+* Story statistics
+* Journal statistics
+* Navigation to each management area
+
+### Administrator stories
+
+* Create, edit, and delete stories
+* Search existing vocabulary
+* Attach or remove vocabulary links
+* Add vocabulary while editing a story
+
+### Public course journal
+
+* Published lessons only
+* Timeline layout
+* Search
+* Year and month filters
+* Course-week filter
+* Pagination
+* Practice-category labels
+* Vocabulary previews
+
+### Administrator course journal
+
+* Create and edit lessons
+* Save as private
+* Save and publish
+* Publish and unpublish
+* Preview entries
+* Delete entries
+* Attach existing vocabulary
+* Search, filter, sort, and paginate lessons
 
 ---
 
-## Admin Page
+## Environment Variables
 
-Features:
+### Development
 
-* Add new vocabulary
-* Edit existing entries
-* Delete words
-* Immediate UI refresh
-* Error handling (duplicate detection)
+Create `frontend/.env.development`:
 
----
-
-## Login Page
-
-Features:
-
-* Admin authentication
-* JWT token storage
-* Route protection
-
----
-
-# Styling
-
-TailwindCSS is used for:
-
-* Layout grids
-* Responsive design
-* Forms and buttons
-* Card-based vocabulary display
-* Utility-first styling
-
-Tailwind config:
-
-```js
-content: ["./index.html", "./src/**/*.{js,jsx}"]
+```env
+VITE_API_URL=http://127.0.0.1:5000
 ```
 
+### Production
+
+When requests are proxied through Nginx:
+
+```env
+VITE_API_URL=/api
+```
+
+Restart Vite after changing environment files:
+
+```bash
+npm run dev
+```
+
+All `VITE_*` values are included in the public browser bundle. Do not use them for secrets.
+
+Commit sanitized examples:
+
+```text
+.env.development.example
+.env.production.example
+```
+
+Do not commit deployment credentials.
+
 ---
 
-# Production Deployment
+## API Proxy
 
-The frontend uses a **multi-stage Docker build**:
+In production, the frontend calls:
 
-### Stage 1: Build
+```text
+/api/*
+```
+
+Nginx forwards those requests to the Flask backend.
+
+This provides:
+
+* No hardcoded server IP in the frontend bundle
+* Same-origin production requests
+* Reduced CORS configuration
+* A stable API path
+
+---
+
+## React Router Support
+
+Nginx must return `index.html` for frontend routes:
+
+```nginx
+location / {
+    try_files $uri $uri/ /index.html;
+}
+```
+
+Without this fallback, directly opening routes such as:
+
+```text
+/course-journal/example-lesson
+/admin/course-journal
+```
+
+may return an Nginx `404`.
+
+---
+
+## Local Development
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Start Vite:
+
+```bash
+npm run dev
+```
+
+Create a production build:
 
 ```bash
 npm run build
 ```
 
-Generates optimized static files inside:
-
-```
-dist/
-```
-
-### Stage 2: Nginx
-
-Nginx serves the static files and proxies `/api`.
-
-Docker exposes:
-
-```
-5185
-```
-
-Access in production:
-
-```
-http://<VM-IP>:5185
-```
-
----
-
-# React Router Support
-
-Nginx configuration includes:
-
-```
-try_files $uri /index.html;
-```
-
-This ensures client-side routing works correctly in production.
-
----
-
-# Design Decisions
-
-* Proxy-based API calls to avoid CORS complexity
-* JWT stored in localStorage (simple admin use case)
-* Simple state management (no Redux required)
-* Clean component separation
-* Production Nginx container instead of dev server
-
----
-
-# Future Improvements
-
-* Dark mode toggle
-* Pagination support
-* Search functionality
-* Flashcard mode (flip card UI)
-* Spaced repetition UI
-* Progress tracking dashboard
-* Multi-user login
-* Mobile-first refinements
-* Accessibility improvements
-* Unit testing (React Testing Library)
-* Error boundary components
-
----
-
-# Development Mode
-
-To run locally without Docker:
+Preview the production build:
 
 ```bash
-npm install
-npm run dev
+npm run preview
 ```
-
-Dev server runs on:
-
-```
-http://localhost:5173
-```
-
-Ensure backend is running and proxy configured.
 
 ---
 
-# Environment Variables
+## Production Deployment
 
-If not using proxy (not recommended), you can set:
+The Dockerfile uses a multi-stage build:
 
-```
-VITE_API_URL=http://<VM-IP>:5050
-```
+1. Node builds the React application.
+2. Nginx serves the generated `dist/` files.
+3. Nginx proxies API requests to Flask.
 
-But proxy configuration is preferred for production.
+The frontend production port is configured through Docker Compose.
 
 ---
 
-# License
+## Design Decisions
 
-MIT License (or specify your license)
+* React Router for client-side navigation
+* TailwindCSS for responsive styling
+* Native Fetch API instead of an additional HTTP dependency
+* Central API client with automatic token refresh
+* Feature-specific API modules
+* Simple React state without Redux
+* Shared vocabulary records for stories and journals
+* Private journal content never loaded from public endpoints
 
+---
+
+## Verification
+
+Before committing frontend changes:
+
+```bash
+npm run build
+```
+
+Manually verify:
+
+* Public navigation
+* Vocabulary search and learning pages
+* Story list and typing practice
+* Administrator login
+* Protected-route redirects
+* Story administration
+* Journal administration
+* Private journal visibility
+* Published journal list and details
+* Mobile layouts
+* Browser refresh on nested production routes
+
+---
+
+## Future Improvements
+
+* React Testing Library tests
+* Playwright end-to-end tests
+* Accessible custom confirmation dialogs
+* Unsaved-form navigation warnings
+* Markdown journal export
+* Weekly learning statistics
+* Audio pronunciation
+* Learner accounts
+* Progress dashboard
+* Improved mobile navigation
+
+---
+
+## License
+
+MIT License

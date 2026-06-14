@@ -1,181 +1,329 @@
+# German–English Learning API
 
-#  German-English Vocabulary API (Backend)
+A Flask REST API for vocabulary learning, German story practice, and the Berufssprache B2 course journal.
 
-A production-ready Flask REST API for managing and learning German–English vocabulary.
+## Backend Features
 
-This service provides:
-- JWT-based admin authentication
-- Vocabulary CRUD operations
-- Daily deterministic word selection
-- Filtering by part of speech
-- PostgreSQL ENUM integration
-- Production deployment using Gunicorn
+* JWT administrator authentication
+* Access and refresh tokens
+* Vocabulary CRUD operations
+* Vocabulary search and browsing
+* Random and deterministic daily vocabulary
+* Story CRUD operations
+* Story-to-vocabulary relationships
+* Course journal CRUD operations
+* Journal-to-vocabulary relationships
+* Published/private journal visibility
+* Search, filtering, sorting, and pagination
+* PostgreSQL integration
+* Alembic database migrations
+* Gunicorn production deployment
 
 ---
 
-# Architecture Overview
+## Architecture
 
-The backend follows a modular Flask application factory pattern.
-
-```
-
-backend/
-│
+```text
+flask-api/
 ├── app/
-│   ├── **init**.py        # App factory
-│   ├── config.py          # Environment configuration
-│   ├── extensions.py      # SQLAlchemy + JWT
-│   ├── models.py          # Database models
-│   └── api/
-│       ├── health.py
-│       ├── daily_vocab.py
-│       └── admin/
-│           ├── auth.py
-│           └── routes.py
-│
+│   ├── api/
+│   │   ├── admin/
+│   │   │   ├── auth.py
+│   │   │   ├── routes.py
+│   │   │   └── course_journal.py
+│   │   ├── daily_vocab.py
+│   │   ├── health.py
+│   │   └── vocab.py
+│   ├── __init__.py
+│   ├── config.py
+│   ├── extensions.py
+│   └── models.py
+├── migrations/
+│   └── versions/
 ├── run.py
 ├── Dockerfile
 ├── requirements.txt
 └── README.md
+```
 
-````
-
----
-
-# Tech Stack
-
-| Component        | Technology |
-|------------------|------------|
-| Framework        | Flask |
-| ORM              | SQLAlchemy |
-| Authentication   | Flask-JWT-Extended |
-| Database         | PostgreSQL |
-| Server           | Gunicorn |
-| Containerization | Docker |
+The application follows the Flask application-factory and blueprint patterns.
 
 ---
 
-# Authentication
+## Technology Stack
 
-Admin authentication uses JWT tokens.
+| Component         | Technology              |
+| ----------------- | ----------------------- |
+| Framework         | Flask                   |
+| ORM               | SQLAlchemy              |
+| Authentication    | Flask-JWT-Extended      |
+| Database          | PostgreSQL              |
+| Migrations        | Alembic / Flask-Migrate |
+| Production server | Gunicorn                |
+| Containerization  | Docker                  |
 
-## Login
+---
 
-**POST** `/auth/login`
+## Authentication
 
-Request:
+### Login
+
+```http
+POST /admin/login
+Content-Type: application/json
+```
+
 ```json
 {
   "username": "admin",
   "password": "password"
 }
-````
-
-Response:
-
-```json
-{
-  "access_token": "JWT_TOKEN"
-}
 ```
 
-Protected routes require:
+The response contains access and refresh tokens.
 
+### Refresh access token
+
+```http
+POST /admin/refresh
+Authorization: Bearer <refresh-token>
 ```
-Authorization: Bearer <token>
+
+### Protected requests
+
+```http
+Authorization: Bearer <access-token>
 ```
 
 ---
 
-# Vocabulary Model
+## Database Models
 
-## Database Table: `gerengvocab`
+### Vocabulary
 
-| Column          | Type            | Notes                 |
-| --------------- | --------------- | --------------------- |
-| id              | Integer (PK)    | Auto increment        |
-| german_word     | String          | Required              |
-| english_word    | String          | Required              |
-| parts_of_speech | ENUM (pos_type) | noun, verb, adj, etc. |
-| article         | ENUM            | der, die, das         |
-| plural          | String          | Optional              |
-| phrases         | String          | Optional              |
-| created_at      | Timestamp       | Default now()         |
+Database table:
 
-### Constraints
-
-* Unique constraint:
-
-```
-(german_word, english_word)
+```text
+gerengvocab
 ```
 
-* ENUM enforcement for:
+| Column            | Type                | Description        |
+| ----------------- | ------------------- | ------------------ |
+| `id`              | Integer             | Primary key        |
+| `german_word`     | CITEXT              | Required           |
+| `english_word`    | CITEXT              | Required           |
+| `parts_of_speech` | `pos_type` ENUM     | Required           |
+| `article`         | `article_type` ENUM | Optional           |
+| `plural`          | String              | Optional           |
+| `phrases`         | String              | Optional           |
+| `synonyms`        | JSON                | Optional           |
+| `notes`           | Text                | Optional           |
+| `created_at`      | Timestamp           | Database-generated |
 
-  * `parts_of_speech`
-  * `article`
+Unique constraint:
+
+```text
+(german_word, english_word, parts_of_speech)
+```
+
+### Stories
+
+Database table:
+
+```text
+stories
+```
+
+Stories contain:
+
+* Story number
+* Title
+* Story date
+* Content
+* Difficulty
+* Important points
+* Created and updated timestamps
+
+Stories are linked to vocabulary through:
+
+```text
+story_vocab
+```
+
+### Course journal
+
+Database table:
+
+```text
+course_journal_entries
+```
+
+Journal entries contain:
+
+* Lesson date
+* Title
+* Slug
+* Course week
+* Topics
+* Grammar
+* Vocabulary notes
+* Speaking practice
+* Reading practice
+* Listening practice
+* Writing practice
+* Homework
+* Reflection
+* Improvement notes
+* Resources
+* Private administrator notes
+* Publication status
+* Publication timestamp
+* Created and updated timestamps
+
+Journal entries are linked to vocabulary through:
+
+```text
+course_journal_vocab
+```
 
 ---
 
-# API Endpoints
+## API Endpoints
 
-## Public Routes
+The paths below are direct Flask routes. Production Nginx may expose them under the `/api` prefix.
 
-### Health Check
+### Health
 
-```
+```http
 GET /health
 ```
 
-### Random Vocabulary
+### Public vocabulary
 
+```http
+GET /vocab
+GET /vocab/daily
+GET /vocab/search
+GET /vocab/browse
+GET /vocab/<id>
 ```
+
+Examples:
+
+```http
 GET /vocab?pos=verb&limit=10
-```
-
-### Daily Vocabulary
-
-```
 GET /vocab/daily?n=10&pos=noun
+GET /vocab/search?q=Bewerbung&direction=de-en
+GET /vocab/browse?letter=B
 ```
 
-Daily results are deterministic per date.
+### Protected vocabulary administration
 
----
-
-## Admin Routes (JWT Required)
-
-### List Vocabulary
-
-```
-GET /admin/vocab
-```
-
-### Create Vocabulary
-
-```
-POST /admin/vocab
-```
-
-### Update Vocabulary
-
-```
-PATCH /admin/vocab/<id>
-```
-
-### Delete Vocabulary
-
-```
+```http
+GET    /admin/vocab
+POST   /admin/vocab
+PATCH  /admin/vocab/<id>
 DELETE /admin/vocab/<id>
+GET    /admin/vocab/search
 ```
+
+### Public stories
+
+```http
+GET /stories
+GET /stories/<id>
+```
+
+### Protected story administration
+
+```http
+GET    /admin/stories
+POST   /admin/stories
+PATCH  /admin/stories/<id>
+PUT    /admin/stories/<id>
+DELETE /admin/stories/<id>
+```
+
+Story create and update requests can contain:
+
+```json
+{
+  "vocab_ids": [1, 2, 3]
+}
+```
+
+### Public course journal
+
+```http
+GET /course-journal
+GET /course-journal/<slug>
+```
+
+Public endpoints return published entries only.
+
+Supported list parameters include:
+
+```text
+page
+per_page
+search
+year
+month
+course_week
+```
+
+### Protected course journal administration
+
+```http
+GET    /admin/course-journal
+GET    /admin/course-journal/<id>
+POST   /admin/course-journal
+PATCH  /admin/course-journal/<id>
+PUT    /admin/course-journal/<id>
+DELETE /admin/course-journal/<id>
+```
+
+Journal requests can contain:
+
+```json
+{
+  "lesson_date": "2026-06-22",
+  "title": "Bewerbung und Berufserfahrung",
+  "course_week": 1,
+  "topics": "Professional introductions",
+  "speaking_practice": "Partner discussion",
+  "vocab_ids": [1, 4, 8],
+  "is_published": false
+}
+```
+
+Passing an empty vocabulary list removes all journal vocabulary relationships:
+
+```json
+{
+  "vocab_ids": []
+}
+```
+
+It does not delete the vocabulary records.
 
 ---
 
-# Database Configuration
+## Publication Rules
 
-The backend connects using:
+* Administrator endpoints can return private and published entries.
+* Public endpoints query only published entries.
+* Public requests for private entries return `404`.
+* `admin_notes` is excluded from public serialization.
+* Publishing an entry sets `published_at` on its first publication.
 
-```
+---
+
+## Database Configuration
+
+The backend reads:
+
+```text
 POSTGRES_DB_URL
 ```
 
@@ -185,71 +333,129 @@ Example:
 POSTGRES_DB_URL=postgresql+psycopg://user:password@host:5432/gereng_vocab
 ```
 
----
+Other required configuration includes:
 
-# Production Deployment
-
-The backend runs using Gunicorn:
-
-```
-gunicorn -w 2 -k gthread --threads 4 -b 0.0.0.0:5000 run:app
-```
-
-Docker exposes:
-
-```
-5000
+```env
+JWT_SECRET_KEY=replace-with-a-secure-secret
+ADMIN_USER=admin
+ADMIN_PASS=replace-with-a-strong-password
 ```
 
 ---
 
-#  Design Decisions
+## Migrations
 
-* Used PostgreSQL ENUM types for strong type safety
-* Deterministic daily word ordering
-* Clean modular blueprint structure
-* Strict database-level validation
-* Token-based admin access
+Inspect the current migration state:
 
----
+```bash
+export FLASK_APP=run.py
 
-# Future Improvements
-
-* Spaced Repetition Algorithm (SRS)
-* Role-based user system
-* Rate limiting
-* Input validation layer (Marshmallow / Pydantic)
-* Pagination support
-* Logging and monitoring
-* Alembic migrations
-* OpenAPI documentation
-* Unit & integration tests
-
----
-
-# Development Mode
-
-To run locally without Docker:
-
+flask db current
+flask db heads
 ```
+
+Apply migrations:
+
+```bash
+flask db upgrade
+```
+
+Create a migration after a model change:
+
+```bash
+flask db migrate -m "describe the schema change"
+```
+
+Review the generated migration before applying it.
+
+Do not use `db.create_all()` instead of versioned production migrations.
+
+---
+
+## Local Development
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+
+pip install -r requirements.txt
+
+export FLASK_APP=run.py
+flask db upgrade
+
 python run.py
 ```
 
-Ensure `.env` is configured properly.
+---
+
+## Production
+
+Gunicorn example:
+
+```bash
+gunicorn \
+  -w 2 \
+  -k gthread \
+  --threads 4 \
+  -b 0.0.0.0:5000 \
+  run:app
+```
+
+Docker exposes the Flask service on its configured backend port.
 
 ---
 
-#  Error Handling
+## Error Responses
 
-The API distinguishes:
+The API uses appropriate HTTP status codes:
 
-* `400` → Validation errors
-* `401` → Authentication failure
-* `409` → Unique constraint violation
-* `500` → Server error
+| Status | Meaning                           |
+| ------ | --------------------------------- |
+| `400`  | Invalid request                   |
+| `401`  | Missing or expired authentication |
+| `404`  | Resource not found                |
+| `409`  | Database or uniqueness conflict   |
+| `422`  | Field validation failure          |
+| `500`  | Internal server failure           |
+
+Database stack traces and internal SQL errors should not be exposed to clients.
 
 ---
 
-#  License
+## Verification
 
-MIT License (or specify your license)
+```bash
+python -m compileall app
+flask db current
+```
+
+Verify manually:
+
+* Administrator login and token refresh
+* Vocabulary CRUD
+* Story CRUD
+* Story vocabulary relationships
+* Journal CRUD
+* Journal vocabulary relationships
+* Public/private journal behavior
+* Search, filters, sorting, and pagination
+
+---
+
+## Future Improvements
+
+* Automated API tests
+* Request schemas using Marshmallow or Pydantic
+* Rate limiting
+* OpenAPI documentation
+* Role-based permissions
+* Structured logging
+* Monitoring
+* Markdown journal export
+* Learning progress statistics
+
+---
+
+## License
+
+MIT License
