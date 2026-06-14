@@ -8,6 +8,9 @@ import Vocabulary from "./pages/Vocabulary";
 import Stories from "./pages/Stories";
 import AdminStories from "./pages/AdminStories";
 import { isLoggedIn as hasAuthToken, clearTokens } from "./api";
+import CourseJournal from "./pages/CourseJournal"; 
+import CourseJournalDetail from "./pages/CourseJournalDetail"; 
+import AdminCourseJournal from "./pages/AdminCourseJournal";
 
 function RequireAuth({ children }) {
   return hasAuthToken() ? children : <Navigate to="/login" replace />;
@@ -71,6 +74,7 @@ function NavBar() {
           { to: "/vocabulary", label: "Vocabulary",  end: false },
           { to: "/learn",      label: "Practice",    end: false },
           { to: "/stories",      label: "Stories",    end: false },
+          { to: "/course-journal",      label: "B2 Journal",    end: false },
 
         ].map(({ to, label, end }) => (
           <NavLink key={to} to={to} end={end} style={navLinkStyle}>
@@ -155,6 +159,10 @@ export default function App() {
         <Route path="/admin"      element={<RequireAuth><Admin /></RequireAuth>} />
         <Route path="/stories" element={<Stories />} />
         <Route path="/admin/stories" element={<RequireAuth><AdminStories /></RequireAuth>} />
+        <Route path="/course-journal" element={<CourseJournal />} /> 
+        <Route path="/course-journal/:slug" element={<CourseJournalDetail />} />
+        <Route path="/admin/course-journal" element={ <RequireAuth> <AdminCourseJournal /> </RequireAuth> } />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
