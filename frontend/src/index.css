@@ -102,3 +102,101 @@ body {
 .perspective-1000 {
   perspective: 1000px;
 }
+
+
+@layer components {
+  .journal-markdown {
+    @apply text-cream/70 font-body leading-8 break-words;
+  }
+
+  .journal-markdown > :first-child {
+    margin-top: 0;
+  }
+
+  .journal-markdown > :last-child {
+    margin-bottom: 0;
+  }
+
+  .journal-markdown h1,
+  .journal-markdown h2,
+  .journal-markdown h3,
+  .journal-markdown h4,
+  .journal-markdown h5,
+  .journal-markdown h6 {
+    @apply text-cream font-display font-bold leading-tight mt-8 mb-4;
+  }
+
+  .journal-markdown h1 {
+    @apply text-3xl md:text-5xl;
+  }
+
+  .journal-markdown h2 {
+    @apply text-gold text-2xl md:text-3xl pb-2 border-b border-gold-border;
+  }
+
+  .journal-markdown h3 {
+    @apply text-xl md:text-2xl;
+  }
+
+  .journal-markdown p {
+    @apply my-4;
+  }
+
+  .journal-markdown ul {
+    @apply my-4 pl-7 list-disc;
+  }
+
+  .journal-markdown ol {
+    @apply my-4 pl-7 list-decimal;
+  }
+
+  .journal-markdown li {
+    @apply my-1.5;
+  }
+
+  .journal-markdown li > ul,
+  .journal-markdown li > ol {
+    @apply my-1.5;
+  }
+
+  .journal-markdown strong {
+    @apply text-cream;
+  }
+
+  .journal-markdown a {
+    @apply text-gold underline underline-offset-4;
+  }
+
+  .journal-markdown blockquote {
+    @apply my-6 border-l-4 border-gold pl-4 text-cream/50;
+  }
+
+  .journal-markdown pre {
+    @apply my-6 overflow-x-auto rounded-xl border border-gold-border bg-black/20 p-4;
+  }
+
+  .journal-markdown code {
+    @apply text-gold font-mono;
+  }
+
+  .journal-markdown :not(pre) > code {
+    @apply rounded border border-gold-border bg-gold/5 px-1.5 py-0.5;
+  }
+
+  .journal-markdown table {
+    @apply my-6 block w-full overflow-x-auto border-collapse;
+  }
+
+  .journal-markdown th,
+  .journal-markdown td {
+    @apply whitespace-nowrap border border-gold-border px-3 py-2 text-left;
+  }
+
+  .journal-markdown th {
+    @apply bg-gold/5 text-cream;
+  }
+
+  .journal-markdown hr {
+    @apply my-8 border-0 border-t border-gold-border;
+  }
+}

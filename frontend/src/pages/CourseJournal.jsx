@@ -1,13 +1,8 @@
-import {
-  useCallback,
-  useEffect,
-  useState,
-} from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Link } from "react-router-dom";
 
 import { listCourseJournal } from "../api";
-
 
 const inputCls = `
   w-full bg-navy border border-gold-border rounded-xl px-4 py-3
@@ -16,13 +11,11 @@ const inputCls = `
   transition-all placeholder:text-cream/25
 `;
 
-
 const selectCls = `
   w-full bg-navy border border-gold-border rounded-xl px-4 py-3
   text-cream font-body text-sm outline-none cursor-pointer
   focus:border-gold focus:ring-1 focus:ring-gold/30 transition-all
 `;
-
 
 const secondaryBtn = `
   inline-flex items-center justify-center rounded-xl px-4 py-2.5
@@ -32,49 +25,25 @@ const secondaryBtn = `
   transition-all cursor-pointer
 `;
 
-
-const PRACTICE_FIELDS = [
-  ["grammar", "Grammar"],
-  ["speaking_practice", "Speaking"],
-  ["reading_practice", "Reading"],
-  ["listening_practice", "Listening"],
-  ["writing_practice", "Writing"],
-  ["homework", "Homework"],
-];
-
+const PRACTICE_LABELS = {
+  grammar: "Grammar",
+  speaking: "Speaking",
+  reading: "Reading",
+  listening: "Listening",
+  writing: "Writing",
+  homework: "Homework",
+  vocabulary: "Vocabulary",
+};
 
 function getPracticeLabels(entry) {
-  const labels = PRACTICE_FIELDS
-    .filter(([field]) => Boolean(entry[field]?.trim()))
-    .map(([, label]) => label);
-
-  if (
-    entry.vocabulary_notes?.trim() ||
-    entry.vocab_items?.length > 0
-  ) {
-    labels.push("Vocabulary");
-  }
-
-  return labels;
+  return (entry.practice_categories || [])
+    .map((category) => PRACTICE_LABELS[category])
+    .filter(Boolean);
 }
-
 
 function createSummary(entry) {
-  const content =
-    entry.topics ||
-    entry.reflection ||
-    entry.grammar ||
-    entry.speaking_practice ||
-    entry.reading_practice ||
-    "";
-
-  if (content.length <= 220) {
-    return content;
-  }
-
-  return `${content.slice(0, 220).trim()}…`;
+  return entry.excerpt || "";
 }
-
 
 export default function CourseJournal() {
   const [entries, setEntries] = useState([]);
@@ -97,7 +66,6 @@ export default function CourseJournal() {
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-
 
   const loadJournal = useCallback(async () => {
     setLoading(true);
@@ -126,25 +94,15 @@ export default function CourseJournal() {
         },
       );
     } catch (err) {
-      setError(
-        err.message || "Could not load course journal.",
-      );
+      setError(err.message || "Could not load course journal.");
     } finally {
       setLoading(false);
     }
-  }, [
-    page,
-    search,
-    courseWeek,
-    year,
-    month,
-  ]);
-
+  }, [page, search, courseWeek, year, month]);
 
   useEffect(() => {
     loadJournal();
   }, [loadJournal]);
-
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -155,7 +113,6 @@ export default function CourseJournal() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-
   function resetFilters() {
     setSearchInput("");
     setSearch("");
@@ -164,7 +121,6 @@ export default function CourseJournal() {
     setMonth("");
     setPage(1);
   }
-
 
   return (
     <div className="pt-16 min-h-screen bg-navy">
@@ -178,22 +134,18 @@ export default function CourseJournal() {
 
           <h1 className="font-display font-black text-cream text-4xl md:text-6xl">
             Berufssprache B2
-            <span className="block text-gold mt-2">
-              Course Journal
-            </span>
+            <span className="block text-gold mt-2">Course Journal</span>
           </h1>
 
           <p className="max-w-2xl mx-auto text-cream/50 font-body leading-8 mt-6 text-lg">
-            A continuous record of course topics, vocabulary,
-            grammar, homework, and speaking, reading, listening,
-            and writing practice.
+            A continuous record of course topics, vocabulary, grammar, homework,
+            and speaking, reading, listening, and writing practice.
           </p>
 
           <div className="mt-8 inline-flex items-center gap-2 border border-gold-border bg-gold/5 rounded-full px-4 py-2 text-cream/55 font-body text-sm">
             <span className="text-gold font-bold">
               {pagination.total_items}
             </span>
-
             published lesson
             {pagination.total_items === 1 ? "" : "s"}
           </div>
@@ -206,10 +158,8 @@ export default function CourseJournal() {
             <input
               className={`${inputCls} md:col-span-2`}
               value={searchInput}
-              placeholder="Search lessons, grammar, homework..."
-              onChange={(event) =>
-                setSearchInput(event.target.value)
-              }
+              placeholder="Search lesson Markdown content..."
+              onChange={(event) => setSearchInput(event.target.value)}
             />
 
             <input
@@ -291,8 +241,7 @@ export default function CourseJournal() {
             </h2>
 
             <p className="text-cream/40 font-body mt-2">
-              There are no public journal entries matching
-              the current filters.
+              There are no public journal entries matching the current filters.
             </p>
           </div>
         )}
@@ -359,20 +308,16 @@ export default function CourseJournal() {
 
                       {entry.vocab_items?.length > 0 && (
                         <div className="flex flex-wrap gap-2 mb-5">
-                          {entry.vocab_items
-                            .slice(0, 6)
-                            .map((vocab) => (
-                              <span
-                                key={vocab.id}
-                                className="text-xs text-cream/55 border border-white/10 rounded-full px-2.5 py-1"
-                              >
-                                {vocab.article
-                                  ? `${vocab.article} `
-                                  : ""}
+                          {entry.vocab_items.slice(0, 6).map((vocab) => (
+                            <span
+                              key={vocab.id}
+                              className="text-xs text-cream/55 border border-white/10 rounded-full px-2.5 py-1"
+                            >
+                              {vocab.article ? `${vocab.article} ` : ""}
 
-                                {vocab.german_word}
-                              </span>
-                            ))}
+                              {vocab.german_word}
+                            </span>
+                          ))}
 
                           {entry.vocab_items.length > 6 && (
                             <span className="text-xs text-cream/30 px-2.5 py-1">
@@ -399,27 +344,20 @@ export default function CourseJournal() {
               type="button"
               className={secondaryBtn}
               disabled={!pagination.has_previous}
-              onClick={() =>
-                setPage((current) =>
-                  Math.max(1, current - 1),
-                )
-              }
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
             >
               Previous
             </button>
 
             <span className="text-cream/45 font-body text-sm">
-              Page {pagination.page} of{" "}
-              {pagination.total_pages}
+              Page {pagination.page} of {pagination.total_pages}
             </span>
 
             <button
               type="button"
               className={secondaryBtn}
               disabled={!pagination.has_next}
-              onClick={() =>
-                setPage((current) => current + 1)
-              }
+              onClick={() => setPage((current) => current + 1)}
             >
               Next
             </button>
@@ -429,4 +367,3 @@ export default function CourseJournal() {
     </div>
   );
 }
-
