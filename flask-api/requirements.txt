@@ -6,3 +6,6 @@ python-dotenv
 psycopg[binary]
 gunicorn
 Flask-Migrate
+markdown-it-py
+bleach
+python-frontmatter

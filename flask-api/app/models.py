@@ -3,6 +3,14 @@ from sqlalchemy.dialects.postgresql import ENUM, CITEXT
 from sqlalchemy import func
 from .extensions import db
 from datetime import datetime
+from app.utils.course_journal_markdown import (
+    calculate_content_hash,
+    create_excerpt,
+    create_markdown_document,
+    detect_practice_categories,
+    parse_markdown_document,
+    render_markdown,
+)
 
 class PosEnum(enum.Enum):
     noun = "noun"
@@ -145,15 +153,63 @@ course_journal_vocab = db.Table(
         "vocab_id",
     ),
 )
-
 class CourseJournalEntry(db.Model):
     __tablename__ = "course_journal_entries"
 
     id = db.Column(db.Integer, primary_key=True)
-    lesson_date = db.Column( db.Date,  nullable=False, index=True,  )
-    title = db.Column( db.String(200),  nullable=False,  )
-    slug = db.Column( db.String(255), nullable=False, unique=True, )
-    course_week = db.Column(db.Integer, nullable=True, index=True,  )
+
+    lesson_date = db.Column(
+        db.Date,
+        nullable=False,
+        index=True,
+    )
+
+    title = db.Column(
+        db.String(200),
+        nullable=False,
+    )
+
+    slug = db.Column(
+        db.String(255),
+        nullable=False,
+        unique=True,
+    )
+
+    course_week = db.Column(
+        db.Integer,
+        nullable=True,
+        index=True,
+    )
+
+    # New Markdown fields
+    markdown_content = db.Column(
+        db.Text,
+        nullable=True,
+    )
+
+    excerpt = db.Column(
+        db.Text,
+        nullable=True,
+    )
+
+    practice_categories = db.Column(
+        db.JSON,
+        nullable=True,
+        default=list,
+    )
+
+    source_filename = db.Column(
+        db.String(255),
+        nullable=True,
+    )
+
+    content_hash = db.Column(
+        db.String(64),
+        nullable=True,
+        index=True,
+    )
+
+    # Keep existing fields temporarily
     topics = db.Column(db.Text, nullable=True)
     grammar = db.Column(db.Text, nullable=True)
     speaking_practice = db.Column(db.Text, nullable=True)
@@ -166,19 +222,27 @@ class CourseJournalEntry(db.Model):
     vocabulary_notes = db.Column(db.Text, nullable=True)
     resources = db.Column(db.Text, nullable=True)
 
-    # Visible only through protected admin endpoints.
     admin_notes = db.Column(db.Text, nullable=True)
-    is_published = db.Column( db.Boolean, nullable=False, default=False, server_default=db.false(), index=True,)
+
+    is_published = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False,
+        server_default=db.false(),
+        index=True,
+    )
 
     published_at = db.Column(
         db.DateTime,
         nullable=True,
     )
+
     created_at = db.Column(
         db.DateTime,
         server_default=func.now(),
         nullable=False,
     )
+
     updated_at = db.Column(
         db.DateTime,
         server_default=func.now(),
@@ -189,23 +253,39 @@ class CourseJournalEntry(db.Model):
     vocab_items = db.relationship(
         "Vocab",
         secondary=course_journal_vocab,
-        backref=db.backref("journal_entries", lazy="dynamic", ),
+        backref=db.backref(
+            "journal_entries",
+            lazy="dynamic",
+        ),
         lazy="selectin",
     )
+    
+    def refresh_markdown_metadata(
+        self,
+        regenerate_excerpt=False,
+        regenerate_categories=False,
+    ):
+        content = self.markdown_content or ""
 
-    __table_args__ = (
-        db.CheckConstraint(
-            "course_week IS NULL OR course_week > 0",
-            name="ck_course_journal_course_week_positive",
-        ),
-        db.Index(
-            "ix_course_journal_public_date",
-            "is_published",
-            "lesson_date",
-        ),
-    )
+        if regenerate_excerpt or self.excerpt is None:
+            self.excerpt = create_excerpt(content)
 
-    def to_dict(self, include_vocab=True, admin=False):
+        if (
+            regenerate_categories
+            or self.practice_categories is None
+        ):
+            self.practice_categories = (
+                detect_practice_categories(content)
+            )
+
+        self.content_hash = calculate_content_hash(content)
+
+
+    def to_public_dict(
+        self,
+        include_content=False,
+        include_vocab=True,
+    ):
         data = {
             "id": self.id,
             "lesson_date": (
@@ -216,17 +296,10 @@ class CourseJournalEntry(db.Model):
             "title": self.title,
             "slug": self.slug,
             "course_week": self.course_week,
-            "topics": self.topics,
-            "grammar": self.grammar,
-            "speaking_practice": self.speaking_practice,
-            "reading_practice": self.reading_practice,
-            "listening_practice": self.listening_practice,
-            "writing_practice": self.writing_practice,
-            "homework": self.homework,
-            "reflection": self.reflection,
-            "improvement_notes": self.improvement_notes,
-            "vocabulary_notes": self.vocabulary_notes,
-            "resources": self.resources,
+            "excerpt": self.excerpt,
+            "practice_categories": (
+                self.practice_categories or []
+            ),
             "published_at": (
                 self.published_at.isoformat()
                 if self.published_at
@@ -245,17 +318,28 @@ class CourseJournalEntry(db.Model):
                 for vocab in self.vocab_items
             ]
 
-        if admin:
-            data.update(
-                {
-                    "is_published": self.is_published,
-                    "admin_notes": self.admin_notes,
-                    "created_at": (
-                        self.created_at.isoformat()
-                        if self.created_at
-                        else None
-                    ),
-                }
+        if include_content:
+            data["rendered_html"] = render_markdown(
+                self.markdown_content
             )
 
         return data
+
+
+    def to_admin_dict(self):
+        return {
+            **self.to_public_dict(
+                include_content=True,
+                include_vocab=True,
+            ),
+            "markdown_content": self.markdown_content or "",
+            "source_filename": self.source_filename,
+            "content_hash": self.content_hash,
+            "is_published": self.is_published,
+            "admin_notes": self.admin_notes,
+            "created_at": (
+                self.created_at.isoformat()
+                if self.created_at
+                else None
+            ),
+        }
