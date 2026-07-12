@@ -1,5 +1,4 @@
 const API = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
-console.log(API);
 export class ApiError extends Error {
   constructor(message, options = {}) {
     super(message);
@@ -115,65 +114,146 @@ export async function refreshAccessToken() {
   return data.access_token;
 }
 
+function getDownloadFilename(
+  contentDisposition,
+  fallback,
+) {
+  if (!contentDisposition) {
+    return fallback;
+  }
+
+  /*
+   * Supports:
+   * filename*=UTF-8''lesson.md
+   */
+  const utf8Match =
+    contentDisposition.match(
+      /filename\*\s*=\s*UTF-8''([^;]+)/i,
+    );
+
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(
+        utf8Match[1].trim(),
+      );
+    } catch {
+      return utf8Match[1].trim();
+    }
+  }
+
+  /*
+   * Supports:
+   * filename="lesson.md"
+   * filename=lesson.md
+   */
+  const normalMatch =
+    contentDisposition.match(
+      /filename\s*=\s*"?([^";]+)"?/i,
+    );
+
+  return (
+    normalMatch?.[1]?.trim() ||
+    fallback
+  );
+}
+
 export async function apiRequest(
   path,
   {
     auth = false,
     retry = true,
+    responseType = "json",
     headers: suppliedHeaders,
     ...options
   } = {},
 ) {
-  const headers = new Headers(suppliedHeaders || {});
+  const headers = new Headers(
+    suppliedHeaders || {},
+  );
 
   if (!headers.has("Accept")) {
-    headers.set("Accept", "application/json");
+    headers.set(
+      "Accept",
+      responseType === "blob"
+        ? "*/*"
+        : "application/json",
+    );
   }
+
+  const isFormData =
+    typeof FormData !== "undefined" &&
+    options.body instanceof FormData;
 
   if (
     options.body &&
-    !(options.body instanceof FormData) &&
+    !isFormData &&
     !headers.has("Content-Type")
   ) {
-    headers.set("Content-Type", "application/json");
+    headers.set(
+      "Content-Type",
+      "application/json",
+    );
   }
 
   if (auth) {
     const accessToken = getAccessToken();
 
     if (accessToken) {
-      headers.set("Authorization", `Bearer ${accessToken}`);
+      headers.set(
+        "Authorization",
+        `Bearer ${accessToken}`,
+      );
     }
   }
 
-  let response = await fetch(makeUrl(path), {
-    ...options,
-    headers,
-  });
+  let response = await fetch(
+    makeUrl(path),
+    {
+      ...options,
+      headers,
+    },
+  );
 
-  if (auth && response.status === 401 && retry) {
+  if (
+    auth &&
+    response.status === 401 &&
+    retry
+  ) {
     try {
-      const newAccessToken = await refreshAccessToken();
+      const newAccessToken =
+        await refreshAccessToken();
 
-      headers.set("Authorization", `Bearer ${newAccessToken}`);
+      headers.set(
+        "Authorization",
+        `Bearer ${newAccessToken}`,
+      );
 
-      response = await fetch(makeUrl(path), {
-        ...options,
-        headers,
-      });
+      response = await fetch(
+        makeUrl(path),
+        {
+          ...options,
+          headers,
+        },
+      );
     } catch {
       redirectToLogin();
 
       throw new ApiError(
         "Session expired. Please log in again.",
-        { status: 401 },
+        {
+          status: 401,
+        },
       );
     }
   }
 
-  const data = await parseResponse(response);
-
+  /*
+   * Parse failed responses as JSON/text even when
+   * the successful response is expected to be a Blob.
+   */
   if (!response.ok) {
+    const data = await parseResponse(response);
+
     throw new ApiError(
       data?.error ||
         data?.msg ||
@@ -186,7 +266,37 @@ export async function apiRequest(
     );
   }
 
-  return data;
+  if (response.status === 204) {
+    return null;
+  }
+
+  /*
+   * File download response.
+   *
+   * This must happen before parseResponse(), because a
+   * fetch response body can only be consumed once.
+   */
+  if (responseType === "blob") {
+    const blob = await response.blob();
+
+    const disposition =
+      response.headers.get(
+        "Content-Disposition",
+      ) || "";
+
+    const filename =
+      getDownloadFilename(
+        disposition,
+        "course-journal.md",
+      );
+
+    return {
+      blob,
+      filename,
+    };
+  }
+
+  return parseResponse(response);
 }
 
 export function createQueryString(values = {}) {

@@ -726,34 +726,78 @@ export default function AdminCourseJournal() {
     }
   }
 
-  async function downloadMarkdown(entryId, fallback = {}) {
+  async function downloadMarkdown(
+    entryId,
+    fallback = {},
+  ) {
     clearMessages();
     setDownloading(true);
 
-    try {
-      const result = await adminExportCourseJournal(entryId);
+    let objectUrl = null;
 
-      const blob = result.blob || result;
+    try {
+      const result =
+        await adminExportCourseJournal(entryId);
+        console.log(
+          "Export result:",
+          result,
+        );
+
+        console.log(
+          "Is Blob:",
+          result?.blob instanceof Blob,
+        );
+
+      if (!result || !(result.blob instanceof Blob)) {
+        console.error(
+          "Invalid Markdown export response:",
+          result,
+        );
+
+        throw new Error(
+          "The server did not return a valid Markdown file.",
+        );
+      }
+
       const filename =
         result.filename ||
-        `${fallback.lesson_date || "lesson"}--${
+        `${
+          fallback.lesson_date || "lesson"
+        }--${
           fallback.slug || "course-journal"
         }.md`;
 
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
+      objectUrl = URL.createObjectURL(
+        result.blob,
+      );
 
-      link.href = url;
+      const link =
+        document.createElement("a");
+
+      link.href = objectUrl;
       link.download = filename;
+      link.style.display = "none";
 
       document.body.appendChild(link);
+
       link.click();
       link.remove();
 
-      URL.revokeObjectURL(url);
+      setSuccess(
+        "Markdown file downloaded successfully.",
+      );
     } catch (err) {
-      setError(err.message || "Could not download the Markdown file.");
+      setError(
+        err.message ||
+          "Could not download the Markdown file.",
+      );
     } finally {
+      if (objectUrl) {
+        window.setTimeout(() => {
+          URL.revokeObjectURL(objectUrl);
+        }, 100);
+      }
+
       setDownloading(false);
     }
   }
