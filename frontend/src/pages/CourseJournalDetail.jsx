@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-
 import { Link, useParams } from "react-router-dom";
-
 import { courseJournalDetail } from "../api";
 
 export default function CourseJournalDetail() {
@@ -48,27 +46,31 @@ export default function CourseJournalDetail() {
 
   if (loading) {
     return (
-      <div className="pt-16 min-h-screen bg-navy flex items-center justify-center">
-        <p className="text-cream/40 font-body">Loading journal lesson...</p>
+      <div className="flex min-h-screen items-center justify-center bg-navy pt-16 text-cream">
+        <p className="font-body text-cream-muted">
+          Loading journal lesson...
+        </p>
       </div>
     );
   }
 
   if (error || !entry) {
     return (
-      <div className="pt-16 min-h-screen bg-navy">
-        <div className="max-w-3xl mx-auto px-6 py-20 text-center">
-          <div className="text-5xl mb-5">📕</div>
+      <div className="min-h-screen bg-navy pt-16 text-cream">
+        <div className="mx-auto max-w-3xl px-6 py-20 text-center">
+          <div className="mb-5 text-5xl">📕</div>
 
-          <h1 className="font-display font-bold text-cream text-3xl">
+          <h1 className="font-display text-3xl font-bold text-cream">
             Journal lesson unavailable
           </h1>
 
-          <p className="text-cream/45 font-body mt-3">{error}</p>
+          <p className="mt-3 font-body text-cream-muted">
+            {error}
+          </p>
 
           <Link
             to="/course-journal"
-            className="inline-flex mt-8 border border-gold-border bg-gold/5 text-gold rounded-xl px-5 py-3 no-underline hover:bg-gold/10"
+            className="btn-outline mt-8 no-underline"
           >
             ← Back to course journal
           </Link>
@@ -78,48 +80,49 @@ export default function CourseJournalDetail() {
   }
 
   return (
-    <div className="pt-16 min-h-screen bg-navy">
-      <header className="border-b border-gold-border">
-        <div className="max-w-5xl mx-auto px-6 py-14">
+    <div className="min-h-screen bg-navy pt-16 text-cream">
+      <header className="border-b border-gold-border bg-navy">
+        <div className="mx-auto max-w-5xl px-6 py-14">
           <Link
             to="/course-journal"
-            className="text-gold/75 hover:text-gold font-body text-sm no-underline"
+            className="font-body text-sm text-gold no-underline hover:text-gold-light"
           >
             ← Back to course journal
           </Link>
 
-          <div className="flex flex-wrap items-center gap-3 mt-8 mb-4">
-            <span className="text-gold font-body text-xs uppercase tracking-[0.18em]">
+          <div className="mb-4 mt-8 flex flex-wrap items-center gap-3">
+            <span className="font-body text-xs uppercase tracking-[0.18em] text-gold">
               {entry.lesson_date}
             </span>
 
             {entry.course_week && (
-              <span className="text-cream/45 text-xs border border-gold-border rounded-full px-3 py-1">
+              <span className="rounded-full border border-gold-border bg-gold/5 px-3 py-1 text-xs text-cream-muted">
                 Course week {entry.course_week}
               </span>
             )}
           </div>
 
-          <h1 className="font-display font-black text-cream text-4xl md:text-6xl leading-tight">
+          <h1 className="font-display text-4xl font-black leading-tight text-cream md:text-6xl">
             {entry.title}
           </h1>
 
           {entry.excerpt && (
-            <p className="max-w-3xl text-cream/50 font-body leading-8 mt-5 text-lg">
+            <p className="mt-5 max-w-3xl font-body text-lg leading-8 text-cream-muted">
               {entry.excerpt}
             </p>
           )}
 
           {entry.updated_at && (
-            <p className="text-cream/25 font-body text-sm mt-5">
-              Last updated {new Date(entry.updated_at).toLocaleDateString()}
+            <p className="mt-5 font-body text-sm text-cream-faint">
+              Last updated{" "}
+              {new Date(entry.updated_at).toLocaleDateString()}
             </p>
           )}
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-6 py-12">
-        <section className="border border-gold-border rounded-3xl bg-navy-light p-5 md:p-8">
+      <main className="mx-auto max-w-5xl px-6 py-12">
+        <section className="theme-card-shadow rounded-3xl border border-gold-border bg-navy-light p-5 md:p-8">
           <article
             className="journal-markdown"
             dangerouslySetInnerHTML={{
@@ -129,46 +132,68 @@ export default function CourseJournalDetail() {
         </section>
 
         {entry.vocab_items?.length > 0 && (
-          <section className="border border-gold-border rounded-2xl bg-navy-light p-5 md:p-7 mt-8">
-            <h2 className="font-display font-bold text-cream text-xl md:text-2xl mb-5">
+          <section className="theme-card-shadow mt-8 rounded-2xl border border-gold-border bg-navy-light p-5 md:p-7">
+            <h2 className="mb-5 font-display text-xl font-bold text-cream md:text-2xl">
               Vocabulary from this lesson
             </h2>
 
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {entry.vocab_items.map((vocab) => (
                 <div
                   key={vocab.id}
-                  className="border border-gold-border rounded-xl bg-navy p-4"
+                  className="rounded-xl border border-gold-border bg-navy-card p-4"
                 >
-                  <div className="font-display font-bold text-cream text-lg">
+                  <div className="font-display text-lg font-bold text-cream">
                     {vocab.article && (
-                      <span className="text-gold mr-1">{vocab.article}</span>
+                      <span className="mr-1 text-gold">
+                        {vocab.article}
+                      </span>
                     )}
 
                     {vocab.german_word}
                   </div>
 
-                  <div className="text-cream/55 font-body mt-1">
+                  <div className="mt-1 font-body text-cream-muted">
                     {vocab.english_word}
                   </div>
 
-                  <div className="flex flex-wrap gap-2 mt-3">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     {vocab.parts_of_speech && (
-                      <span className="text-xs text-gold/75 border border-gold-border rounded-full px-2 py-0.5">
+                      <span className="rounded-full border border-gold-border bg-gold/5 px-2 py-0.5 text-xs text-gold">
                         {vocab.parts_of_speech}
                       </span>
                     )}
 
                     {vocab.plural && (
-                      <span className="text-xs text-cream/40">
+                      <span className="text-xs text-cream-muted">
                         Plural: {vocab.plural}
                       </span>
                     )}
                   </div>
 
                   {vocab.phrases && (
-                    <p className="text-cream/40 font-body text-sm mt-3">
+                    <p className="mt-3 border-l-4 border-gold bg-gold/5 px-3 py-2 font-body text-sm italic leading-6 text-cream-muted">
                       {vocab.phrases}
+                    </p>
+                  )}
+
+                  {Array.isArray(vocab.synonyms) &&
+                    vocab.synonyms.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {vocab.synonyms.map((synonym, index) => (
+                          <span
+                            key={`${synonym}-${index}`}
+                            className="rounded-full border border-gold-border bg-gold/5 px-2.5 py-1 text-xs text-cream-muted"
+                          >
+                            {synonym}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                  {vocab.notes && (
+                    <p className="mt-3 whitespace-pre-wrap font-body text-sm leading-6 text-cream-faint">
+                      {vocab.notes}
                     </p>
                   )}
                 </div>
@@ -180,7 +205,7 @@ export default function CourseJournalDetail() {
         <div className="mt-10">
           <Link
             to="/course-journal"
-            className="inline-flex border border-gold-border bg-gold/5 text-gold rounded-xl px-5 py-3 no-underline hover:bg-gold/10"
+            className="btn-outline no-underline"
           >
             ← All journal lessons
           </Link>

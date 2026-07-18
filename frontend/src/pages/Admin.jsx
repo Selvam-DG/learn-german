@@ -1,19 +1,34 @@
 import { useEffect, useState } from "react";
-import { 
-  adminList, 
-  adminCreate, 
-  adminUpdate, 
-  adminDelete, 
-  adminStats, 
-  adminListCourseJournal, 
-  isLoggedIn, 
-  logout, 
-} from "../api";
 import { useNavigate } from "react-router-dom";
 
+import {
+  adminCreate,
+  adminDelete,
+  adminList,
+  adminListCourseJournal,
+  adminStats,
+  adminUpdate,
+  isLoggedIn,
+} from "../api";
 
-const POS = ["noun", "verb", "adj", "adv", "prep", "pron", "conj", "det", "interj"];
-const ARTICLES = ["", "der", "die", "das"];
+const POS = [
+  "noun",
+  "verb",
+  "adj",
+  "adv",
+  "prep",
+  "pron",
+  "conj",
+  "det",
+  "interj",
+];
+
+const ARTICLES = [
+  "",
+  "der",
+  "die",
+  "das",
+];
 
 const BLANK = {
   german_word: "",
@@ -22,22 +37,45 @@ const BLANK = {
   article: "",
   plural: "",
   phrases: "",
+  synonyms: "",
+  notes: "",
 };
 
-const inputCls = `w-full bg-navy border border-gold-border rounded-lg px-3 py-2.5
-                  text-cream font-body text-sm outline-none
-                  focus:border-gold/60 transition-colors duration-200
-                  placeholder:text-cream/25`;
+const inputCls = `
+  theme-input
+  w-full rounded-lg
+  border border-gold-border
+  bg-input-bg
+  px-3 py-2.5
+  font-body text-sm text-cream
+  outline-none
+  focus:border-gold
+  focus:ring-2 focus:ring-gold/15
+`;
 
-const selectCls = `w-full bg-navy border border-gold-border rounded-lg px-3 py-2.5
-                   text-cream font-body text-sm outline-none cursor-pointer
-                   focus:border-gold/60 transition-colors duration-200`;
+const selectCls = `
+  w-full cursor-pointer
+  rounded-lg
+  border border-gold-border
+  bg-input-bg
+  px-3 py-2.5
+  font-body text-sm text-cream
+  outline-none
+  focus:border-gold
+  focus:ring-2 focus:ring-gold/15
+`;
 
-const cardCls = `border border-gold-border rounded-2xl p-6 bg-navy-light
-                 hover:border-gold/50 hover:-translate-y-1 transition-all duration-200
-                 cursor-pointer text-left`;
-
-const actionBtn = `text-xs font-body border px-3 py-1.5 rounded-md transition-colors cursor-pointer bg-transparent`;
+const cardCls = `
+  theme-card-shadow
+  cursor-pointer rounded-2xl
+  border border-gold-border
+  bg-navy-light p-6
+  text-left
+  transition-all duration-200
+  hover:-translate-y-1
+  hover:border-gold/60
+  hover:bg-gold/5
+`;
 
 export default function Admin() {
   const navigate = useNavigate();
@@ -55,13 +93,15 @@ export default function Admin() {
   const [pos, setPos] = useState("");
   const [vocabCount, setVocabCount] = useState(0);
 
-  const [journalCount, setJournalCount] = useState(0); 
-  const [publishedJournalCount, setPublishedJournalCount] = useState(0); 
-  const [privateJournalCount, setPrivateJournalCount] = useState(0);
+  const [journalCount, setJournalCount] = useState(0);
+  const [publishedJournalCount, setPublishedJournalCount] =
+    useState(0);
+  const [privateJournalCount, setPrivateJournalCount] =
+    useState(0);
 
   async function loadVocab() {
     const data = await adminList(pos || undefined);
-    setItems(data);
+    setItems(Array.isArray(data) ? data : []);
   }
 
   async function loadCounts() {
@@ -88,24 +128,29 @@ export default function Admin() {
       );
     } catch (error) {
       setErr(
-        error.message || "Could not load admin dashboard.",
+        error.message ||
+          "Could not load the admin dashboard.",
       );
     }
   }
-
 
   useEffect(() => {
     if (!isLoggedIn()) {
       navigate("/login");
       return;
     }
+
     loadCounts();
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
-    if (view === "vocab") {
-      loadVocab().catch(() => setErr("Could not load vocabulary."));
+    if (view !== "vocab") {
+      return;
     }
+
+    loadVocab().catch(() => {
+      setErr("Could not load vocabulary.");
+    });
   }, [pos, view]);
 
   function openAddForm() {
@@ -121,16 +166,24 @@ export default function Admin() {
     setForm({
       german_word: vocab.german_word || "",
       english_word: vocab.english_word || "",
-      parts_of_speech: vocab.parts_of_speech || "noun",
+      parts_of_speech:
+        vocab.parts_of_speech || "noun",
       article: vocab.article || "",
       plural: vocab.plural || "",
       phrases: vocab.phrases || "",
+      synonyms: Array.isArray(vocab.synonyms)
+        ? vocab.synonyms.join(", ")
+        : "",
+      notes: vocab.notes || "",
     });
 
     setShowForm(true);
     setErr("");
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   }
 
   function cancelForm() {
@@ -140,15 +193,22 @@ export default function Admin() {
     setErr("");
   }
 
-  async function saveWord(e) {
-    e.preventDefault();
+  async function saveWord(event) {
+    event.preventDefault();
     setErr("");
 
     const payload = {
-      ...form,
+      german_word: form.german_word.trim(),
+      english_word: form.english_word.trim(),
+      parts_of_speech: form.parts_of_speech,
       article: form.article || null,
-      plural: form.plural || null,
-      phrases: form.phrases || null,
+      plural: form.plural.trim() || null,
+      phrases: form.phrases.trim() || null,
+      notes: form.notes.trim() || null,
+      synonyms: form.synonyms
+        .split(",")
+        .map((word) => word.trim())
+        .filter(Boolean),
     };
 
     try {
@@ -161,86 +221,135 @@ export default function Admin() {
       setForm(BLANK);
       setEditingId(null);
       setShowForm(false);
-      await loadVocab();
-      await loadCounts();
-    } catch (e) {
-      setErr(e.message || "Save failed.");
+
+      await Promise.all([
+        loadVocab(),
+        loadCounts(),
+      ]);
+    } catch (error) {
+      setErr(
+        error.message || "Save failed.",
+      );
     }
   }
 
   async function remove(id) {
-    const ok = window.confirm("Delete this vocabulary word?");
-    if (!ok) return;
+    const confirmed = window.confirm(
+      "Delete this vocabulary word?",
+    );
+
+    if (!confirmed) {
+      return;
+    }
 
     setErr("");
 
     try {
       await adminDelete(id);
-      await loadVocab();
-      await loadCounts();
+
+      await Promise.all([
+        loadVocab(),
+        loadCounts(),
+      ]);
     } catch {
       setErr("Delete failed.");
     }
   }
 
   return (
-    <div className="pt-16 min-h-screen bg-navy">
-      <div className="max-w-6xl mx-auto px-6 py-10">
-        <div className="flex flex-wrap items-center gap-4 mb-8">
+    <div className="min-h-screen bg-navy pt-16 text-cream">
+      <div className="mx-auto max-w-6xl px-6 py-10">
+        <div className="mb-8 flex flex-wrap items-center gap-4">
           <div>
-            <h1 className="font-display font-bold text-cream text-3xl">
+            <h1 className="font-display text-3xl font-bold text-cream">
               Admin Dashboard
             </h1>
-            <p className="text-cream/40 font-body mt-2">
+
+            <p className="mt-2 font-body text-cream-muted">
               Manage vocabulary and daily reading stories.
             </p>
           </div>
 
           {view !== "dashboard" && (
             <button
+              type="button"
               onClick={() => {
                 setView("dashboard");
                 cancelForm();
               }}
-              className="ml-auto border border-gold-border text-cream/70 px-4 py-2 rounded-lg hover:border-gold/50 transition-colors"
+              className="btn-outline ml-auto"
             >
-              Back to Dashboard
+              ← Back to Dashboard
             </button>
           )}
         </div>
 
         {err && (
-          <p className="text-red-400 text-sm font-body bg-red-500/10 border border-red-400/20 rounded-lg px-3 py-2 mb-6">
+          <p
+            className="
+              mb-6 rounded-lg
+              border border-red-400/30
+              bg-red-500/10
+              px-4 py-3
+              font-body text-sm text-red-500
+            "
+          >
             {err}
           </p>
         )}
 
         {view === "dashboard" && (
-          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             <button
+              type="button"
               onClick={() => setView("vocab")}
               className={cardCls}
             >
               <div className="flex items-start gap-4">
-                <div className="text-4xl">📚</div>
+                <div className="text-4xl">
+                  📚
+                </div>
 
                 <div className="flex-1">
-                  <p className="text-gold font-body text-xs uppercase tracking-[0.18em] mb-2">
+                  <p
+                    className="
+                      mb-2 font-body text-xs uppercase
+                      tracking-[0.18em] text-gold
+                    "
+                  >
                     Vocabulary
                   </p>
 
-                  <h2 className="font-display font-bold text-cream text-2xl mb-2">
+                  <h2
+                    className="
+                      mb-2 font-display
+                      text-2xl font-bold text-cream
+                    "
+                  >
                     Manage Words
                   </h2>
 
-                  <p className="text-cream/45 font-body text-sm leading-6 mb-5">
-                    Add, edit, delete, and organize German-English vocabulary with
-                    article, plural, phrase, and part of speech.
+                  <p
+                    className="
+                      mb-5 font-body text-sm
+                      leading-6 text-cream-muted
+                    "
+                  >
+                    Add, edit, delete, and organize
+                    German-English vocabulary with article,
+                    plural, phrase, synonyms, explanation,
+                    and part of speech.
                   </p>
 
-                  <div className="text-cream font-display text-4xl">
+                  <div className="font-display text-4xl text-cream">
                     {vocabCount}
-                    <span className="text-cream/30 text-base font-body ml-2">
+
+                    <span
+                      className="
+                        ml-2 font-body text-base
+                        text-cream-faint
+                      "
+                    >
                       words
                     </span>
                   </div>
@@ -249,29 +358,54 @@ export default function Admin() {
             </button>
 
             <button
+              type="button"
               onClick={() => navigate("/admin/stories")}
               className={cardCls}
             >
               <div className="flex items-start gap-4">
-                <div className="text-4xl">✍️</div>
+                <div className="text-4xl">
+                  ✍️
+                </div>
 
                 <div className="flex-1">
-                  <p className="text-gold font-body text-xs uppercase tracking-[0.18em] mb-2">
+                  <p
+                    className="
+                      mb-2 font-body text-xs uppercase
+                      tracking-[0.18em] text-gold
+                    "
+                  >
                     Stories
                   </p>
 
-                  <h2 className="font-display font-bold text-cream text-2xl mb-2">
+                  <h2
+                    className="
+                      mb-2 font-display
+                      text-2xl font-bold text-cream
+                    "
+                  >
                     Manage Stories
                   </h2>
 
-                  <p className="text-cream/45 font-body text-sm leading-6 mb-5">
-                    Create daily reading stories, attach vocabulary, add important
-                    points, and manage typing practice content.
+                  <p
+                    className="
+                      mb-5 font-body text-sm
+                      leading-6 text-cream-muted
+                    "
+                  >
+                    Create daily reading stories, attach
+                    vocabulary, add important points, and
+                    manage typing-practice content.
                   </p>
 
-                  <div className="text-cream font-display text-4xl">
+                  <div className="font-display text-4xl text-cream">
                     {storiesCount}
-                    <span className="text-cream/30 text-base font-body ml-2">
+
+                    <span
+                      className="
+                        ml-2 font-body text-base
+                        text-cream-faint
+                      "
+                    >
                       stories
                     </span>
                   </div>
@@ -280,68 +414,123 @@ export default function Admin() {
             </button>
 
             <button
-              onClick={() => navigate("/admin/course-journal")}
+              type="button"
+              onClick={() =>
+                navigate("/admin/course-journal")
+              }
               className={cardCls}
             >
               <div className="flex items-start gap-4">
-                <div className="text-4xl">🗓️</div>
+                <div className="text-4xl">
+                  🗓️
+                </div>
 
                 <div className="flex-1">
-                  <p className="text-gold font-body text-xs uppercase tracking-[0.18em] mb-2">
+                  <p
+                    className="
+                      mb-2 font-body text-xs uppercase
+                      tracking-[0.18em] text-gold
+                    "
+                  >
                     Berufssprache B2
                   </p>
 
-                  <h2 className="font-display font-bold text-cream text-2xl mb-2">
+                  <h2
+                    className="
+                      mb-2 font-display
+                      text-2xl font-bold text-cream
+                    "
+                  >
                     Course Journal
                   </h2>
 
-                  <p className="text-cream/45 font-body text-sm leading-6 mb-5">
-                    Record daily lessons, homework, vocabulary,
-                    grammar, speaking, reading, listening, and writing
-                    practice.
+                  <p
+                    className="
+                      mb-5 font-body text-sm
+                      leading-6 text-cream-muted
+                    "
+                  >
+                    Record daily lessons, homework,
+                    vocabulary, grammar, speaking, reading,
+                    listening, and writing practice.
                   </p>
 
-                  <div className="text-cream font-display text-4xl">
+                  <div className="font-display text-4xl text-cream">
                     {journalCount}
 
-                    <span className="text-cream/30 text-base font-body ml-2">
+                    <span
+                      className="
+                        ml-2 font-body text-base
+                        text-cream-faint
+                      "
+                    >
                       lessons
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap gap-3 mt-4 text-xs font-body">
-                    <span className="text-green-300 border border-green-400/20 bg-green-500/5 rounded-full px-3 py-1">
+                  <div className="mt-4 flex flex-wrap gap-3 font-body text-xs">
+                    <span
+                      className="
+                        badge-success rounded-full
+                        px-3 py-1
+                      "
+                    >
                       {publishedJournalCount} published
                     </span>
 
-                    <span className="text-cream/50 border border-gold-border rounded-full px-3 py-1">
+                    <span
+                      className="
+                        rounded-full border
+                        border-gold-border
+                        bg-navy-card px-3 py-1
+                        text-cream-muted
+                      "
+                    >
                       {privateJournalCount} private
                     </span>
                   </div>
                 </div>
               </div>
             </button>
-
-
-
-
           </div>
         )}
 
         {view === "vocab" && (
           <>
-            <div className="border border-gold-border rounded-2xl p-6 mb-8 bg-navy-light">
+            <div
+              className="
+                theme-card-shadow
+                mb-8 rounded-2xl
+                border border-gold-border
+                bg-navy-light p-6
+              "
+            >
               <div className="flex flex-wrap items-center gap-4">
                 <div>
-                  <h2 className="font-display font-bold text-cream text-2xl">
+                  <h2
+                    className="
+                      font-display text-2xl
+                      font-bold text-cream
+                    "
+                  >
                     Vocabulary Manager
                   </h2>
-                  <p className="text-cream/40 font-body mt-1">
-                    Add new words or edit existing vocabulary entries.
+
+                  <p className="mt-1 font-body text-cream-muted">
+                    Add new words or edit existing
+                    vocabulary entries.
                   </p>
                 </div>
 
-                <button onClick={openAddForm} className="btn-gold ml-auto">
+                <button
+                  type="button"
+                  onClick={openAddForm}
+                  className="btn-primary ml-auto"
+                >
+                  <span className="text-lg leading-none">
+                    +
+                  </span>
+
                   Add New Vocab
                 </button>
               </div>
@@ -350,29 +539,44 @@ export default function Admin() {
             {showForm && (
               <form
                 onSubmit={saveWord}
-                className="border border-gold-border rounded-2xl p-6 mb-10 bg-navy-light"
+                className="
+                  theme-card-shadow
+                  mb-10 rounded-2xl
+                  border border-gold-border
+                  bg-navy-light p-6
+                "
               >
-                <div className="flex items-center gap-3 mb-5">
-                  <h2 className="font-display font-semibold text-cream text-lg">
-                    {editingId ? "Edit Vocabulary" : "Add New Vocabulary"}
+                <div className="mb-5 flex items-center gap-3">
+                  <h2
+                    className="
+                      font-display text-lg
+                      font-semibold text-cream
+                    "
+                  >
+                    {editingId
+                      ? "Edit Vocabulary"
+                      : "Add New Vocabulary"}
                   </h2>
 
                   <button
                     type="button"
                     onClick={cancelForm}
-                    className="ml-auto border border-gold-border text-cream/60 px-3 py-1.5 rounded-lg text-sm hover:border-gold/50"
+                    className="btn-neutral ml-auto px-4 py-2 text-sm"
                   >
                     Cancel
                   </button>
                 </div>
 
-                <div className="grid md:grid-cols-2 gap-3 mb-3">
+                <div className="mb-3 grid gap-3 md:grid-cols-2">
                   <input
                     className={inputCls}
                     placeholder="German word *"
                     value={form.german_word}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, german_word: e.target.value }))
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        german_word: event.target.value,
+                      }))
                     }
                     required
                   />
@@ -381,27 +585,33 @@ export default function Admin() {
                     className={inputCls}
                     placeholder="English word *"
                     value={form.english_word}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, english_word: e.target.value }))
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        english_word: event.target.value,
+                      }))
                     }
                     required
                   />
                 </div>
 
-                <div className="grid md:grid-cols-3 gap-3 mb-3">
+                <div className="mb-3 grid gap-3 md:grid-cols-3">
                   <select
                     className={selectCls}
                     value={form.parts_of_speech}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        parts_of_speech: e.target.value,
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        parts_of_speech: event.target.value,
                       }))
                     }
                   >
-                    {POS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
+                    {POS.map((value) => (
+                      <option
+                        key={value}
+                        value={value}
+                      >
+                        {value}
                       </option>
                     ))}
                   </select>
@@ -409,13 +619,19 @@ export default function Admin() {
                   <select
                     className={selectCls}
                     value={form.article}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, article: e.target.value }))
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        article: event.target.value,
+                      }))
                     }
                   >
-                    {ARTICLES.map((a) => (
-                      <option key={a} value={a}>
-                        {a || "no article"}
+                    {ARTICLES.map((article) => (
+                      <option
+                        key={article || "none"}
+                        value={article}
+                      >
+                        {article || "no article"}
                       </option>
                     ))}
                   </select>
@@ -424,124 +640,268 @@ export default function Admin() {
                     className={inputCls}
                     placeholder="Plural"
                     value={form.plural}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, plural: e.target.value }))
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        plural: event.target.value,
+                      }))
                     }
                   />
                 </div>
 
-                <textarea
-                  className={`${inputCls} min-h-[110px] mb-4`}
-                  placeholder="Example phrase / notes"
-                  value={form.phrases}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, phrases: e.target.value }))
+                <div className="mb-3 grid gap-3 md:grid-cols-2">
+                  <textarea
+                    className={`${inputCls} min-h-[120px] resize-y`}
+                    placeholder="Example phrase"
+                    value={form.phrases}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        phrases: event.target.value,
+                      }))
+                    }
+                  />
+
+                  <textarea
+                    className={`${inputCls} min-h-[120px] resize-y`}
+                    placeholder="German explanation / notes"
+                    value={form.notes}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        notes: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+
+                <input
+                  className={`${inputCls} mb-5`}
+                  placeholder="Synonyms, separated by commas"
+                  value={form.synonyms}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      synonyms: event.target.value,
+                    }))
                   }
                 />
 
-                <button type="submit" className="btn-gold">
-                  {editingId ? "Update Vocabulary" : "Add Vocabulary"}
-                </button>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                  >
+                    {editingId
+                      ? "Update Vocabulary"
+                      : "Add Vocabulary"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={cancelForm}
+                    className="btn-neutral"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </form>
             )}
 
-            <div className="flex flex-wrap items-center gap-3 mb-5">
-              <span className="text-cream/40 font-body text-sm">Filter:</span>
+            <div className="mb-5 flex flex-wrap items-center gap-3">
+              <span className="font-body text-sm text-cream-muted">
+                Filter:
+              </span>
 
               <select
-                className="bg-navy-light border border-gold-border text-cream font-body text-sm px-3 py-2 rounded-lg outline-none focus:border-gold cursor-pointer"
+                className={selectCls}
                 value={pos}
-                onChange={(e) => setPos(e.target.value)}
+                onChange={(event) =>
+                  setPos(event.target.value)
+                }
               >
-                <option value="">All parts of speech</option>
-                {POS.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
+                <option value="">
+                  All parts of speech
+                </option>
+
+                {POS.map((value) => (
+                  <option
+                    key={value}
+                    value={value}
+                  >
+                    {value}
                   </option>
                 ))}
               </select>
 
-              <span className="ml-auto text-cream/30 font-body text-sm">
-                {items.length} word{items.length !== 1 ? "s" : ""}
+              <span
+                className="
+                  ml-auto font-body text-sm
+                  text-cream-faint
+                "
+              >
+                {items.length} word
+                {items.length !== 1 ? "s" : ""}
               </span>
             </div>
 
-            <div className="border border-gold-border rounded-2xl overflow-hidden bg-navy-light">
-              <div className="hidden md:grid grid-cols-[1.2fr_1.2fr_0.7fr_0.7fr_1.3fr_160px] gap-3 px-4 py-3 border-b border-gold-border text-cream/35 text-xs uppercase tracking-[0.12em] font-body">
+            <div
+              className="
+                theme-card-shadow
+                overflow-hidden rounded-2xl
+                border border-gold-border
+                bg-navy-light
+              "
+            >
+              <div
+                className="
+                  hidden gap-3 border-b
+                  border-gold-border
+                  px-4 py-3
+                  font-body text-xs uppercase
+                  tracking-[0.12em]
+                  text-cream-faint
+                  md:grid
+                  md:grid-cols-[1.1fr_1.1fr_0.65fr_0.8fr_1.4fr_160px]
+                "
+              >
                 <div>German</div>
                 <div>English</div>
                 <div>POS</div>
                 <div>Plural</div>
-                <div>Phrase</div>
-                <div className="text-right">Actions</div>
+                <div>Phrase / Notes</div>
+                <div className="text-right">
+                  Actions
+                </div>
               </div>
 
               <div className="divide-y divide-gold-border">
-                {items.map((v) => (
+                {items.map((vocab) => (
                   <div
-                    key={v.id}
-                    className="grid md:grid-cols-[1.2fr_1.2fr_0.7fr_0.7fr_1.3fr_160px] gap-3 px-4 py-4 items-center hover:bg-gold/5 transition-colors"
+                    key={vocab.id}
+                    className="
+                      grid items-center gap-3
+                      px-4 py-4
+                      transition-colors
+                      hover:bg-gold/5
+                      md:grid-cols-[1.1fr_1.1fr_0.65fr_0.8fr_1.4fr_160px]
+                    "
                   >
                     <div>
-                      <div className="md:hidden text-cream/25 text-xs mb-1">
+                      <div className="mb-1 text-xs text-cream-faint md:hidden">
                         German
                       </div>
 
                       <div className="font-display font-bold text-cream">
-                        {v.article && (
-                          <span className="text-gold mr-1">{v.article}</span>
+                        {vocab.article && (
+                          <span className="mr-1 text-gold">
+                            {vocab.article}
+                          </span>
                         )}
-                        {v.german_word}
+
+                        {vocab.german_word}
                       </div>
+
+                      {Array.isArray(vocab.synonyms) &&
+                        vocab.synonyms.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            {vocab.synonyms.map((synonym) => (
+                              <span
+                                key={synonym}
+                                className="
+                                  rounded-full
+                                  border border-gold-border
+                                  bg-gold/5
+                                  px-2 py-0.5
+                                  font-body text-xs
+                                  text-cream-muted
+                                "
+                              >
+                                {synonym}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                     </div>
 
                     <div>
-                      <div className="md:hidden text-cream/25 text-xs mb-1">
+                      <div className="mb-1 text-xs text-cream-faint md:hidden">
                         English
                       </div>
-                      <div className="text-cream/65 font-body text-sm">
-                        {v.english_word}
+
+                      <div className="font-body text-sm text-cream-muted">
+                        {vocab.english_word}
                       </div>
                     </div>
 
                     <div>
-                      <div className="md:hidden text-cream/25 text-xs mb-1">
+                      <div className="mb-1 text-xs text-cream-faint md:hidden">
                         POS
                       </div>
-                      <span className="text-xs text-gold border border-gold-border rounded-full px-2 py-1">
-                        {v.parts_of_speech}
+
+                      <span
+                        className="
+                          inline-flex rounded-full
+                          border border-gold-border
+                          bg-gold/5
+                          px-2 py-1
+                          font-body text-xs
+                          text-gold
+                        "
+                      >
+                        {vocab.parts_of_speech}
                       </span>
                     </div>
 
                     <div>
-                      <div className="md:hidden text-cream/25 text-xs mb-1">
+                      <div className="mb-1 text-xs text-cream-faint md:hidden">
                         Plural
                       </div>
-                      <div className="text-cream/45 font-body text-sm">
-                        {v.plural || "—"}
+
+                      <div className="font-body text-sm text-cream-muted">
+                        {vocab.plural || "—"}
                       </div>
                     </div>
 
                     <div>
-                      <div className="md:hidden text-cream/25 text-xs mb-1">
-                        Phrase
+                      <div className="mb-1 text-xs text-cream-faint md:hidden">
+                        Phrase / Notes
                       </div>
-                      <div className="text-cream/40 font-body text-sm line-clamp-2">
-                        {v.phrases || "—"}
+
+                      <div className="line-clamp-2 font-body text-sm text-cream-muted">
+                        {vocab.phrases || "—"}
                       </div>
+
+                      {vocab.notes && (
+                        <div
+                          className="
+                            mt-2 line-clamp-2
+                            font-body text-xs
+                            text-cream-faint
+                          "
+                        >
+                          {vocab.notes}
+                        </div>
+                      )}
                     </div>
 
-                    <div className="flex md:justify-end gap-2">
+                    <div className="flex gap-2 md:justify-end">
                       <button
-                        onClick={() => openEditForm(v)}
-                        className={`${actionBtn} border-gold-border text-cream/60 hover:border-gold/60 hover:text-cream`}
+                        type="button"
+                        onClick={() =>
+                          openEditForm(vocab)
+                        }
+                        className="btn-outline px-3 py-1.5 text-xs"
                       >
                         Edit
                       </button>
 
                       <button
-                        onClick={() => remove(v.id)}
-                        className={`${actionBtn} border-red-400/20 text-red-400/70 hover:border-red-400/50 hover:text-red-400`}
+                        type="button"
+                        onClick={() =>
+                          remove(vocab.id)
+                        }
+                        className="btn-danger px-3 py-1.5 text-xs"
                       >
                         Delete
                       </button>
@@ -550,7 +910,13 @@ export default function Admin() {
                 ))}
 
                 {items.length === 0 && (
-                  <div className="text-center py-12 text-cream/25 font-body italic">
+                  <div
+                    className="
+                      py-12 text-center
+                      font-body italic
+                      text-cream-faint
+                    "
+                  >
                     No words found.
                   </div>
                 )}

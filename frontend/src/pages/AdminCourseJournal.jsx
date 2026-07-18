@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { useNavigate } from "react-router-dom";
 
@@ -97,47 +103,49 @@ function makeBlankJournal() {
     vocab_ids: [],
   };
 }
-
+function createFormSnapshot(form) {
+  return JSON.stringify({
+    lesson_date: form.lesson_date || "",
+    title: form.title || "",
+    slug: form.slug || "",
+    course_week: form.course_week || "",
+    markdown_content: form.markdown_content || "",
+    excerpt: form.excerpt || "",
+    practice_categories: [...(form.practice_categories || [])].sort(),
+    auto_detect_categories: Boolean(form.auto_detect_categories),
+    source_filename: form.source_filename || "",
+    admin_notes: form.admin_notes || "",
+    is_published: Boolean(form.is_published),
+    vocab_ids: [...(form.vocab_ids || [])].sort((a, b) => a - b),
+  });
+}
 const inputCls = `
-  w-full bg-navy border border-gold-border rounded-xl px-4 py-3
+  theme-input w-full bg-input-bg border border-gold-border rounded-xl px-4 py-3
   text-cream font-body text-base outline-none
-  focus:border-gold focus:ring-1 focus:ring-gold/30
-  transition-all placeholder:text-cream/25
+  focus:border-gold focus:ring-2 focus:ring-gold/15
+  transition-all
 `;
 
 const selectCls = `
-  w-full bg-navy border border-gold-border rounded-xl px-4 py-3
+  w-full bg-input-bg border border-gold-border rounded-xl px-4 py-3
   text-cream font-body text-base outline-none cursor-pointer
-  focus:border-gold focus:ring-1 focus:ring-gold/30 transition-all
+  focus:border-gold focus:ring-2 focus:ring-gold/15 transition-all
 `;
 
 const primaryBtn = `
-  inline-flex items-center justify-center rounded-xl px-5 py-3
-  bg-gold text-navy font-body font-bold text-sm tracking-wide
-  hover:brightness-110
-  hover:shadow-[0_0_24px_rgba(212,175,55,0.25)]
-  disabled:opacity-50 disabled:cursor-not-allowed
-  transition-all cursor-pointer
+  btn-primary rounded-xl px-5 py-3 text-sm tracking-wide
 `;
 
 const secondaryBtn = `
-  inline-flex items-center justify-center rounded-xl px-4 py-2.5
-  border border-gold-border text-cream/75 bg-gold/5
-  font-body text-sm hover:border-gold/60 hover:text-cream
-  hover:bg-gold/10 disabled:opacity-50 disabled:cursor-not-allowed
-  transition-all cursor-pointer
+  btn-outline rounded-xl px-4 py-2.5 text-sm
 `;
 
 const dangerBtn = `
-  inline-flex items-center justify-center rounded-xl px-4 py-2.5
-  border border-red-400/25 text-red-300/80 bg-red-500/5
-  font-body text-sm hover:border-red-400/60 hover:text-red-300
-  hover:bg-red-500/10 disabled:opacity-50 disabled:cursor-not-allowed
-  transition-all cursor-pointer
+  btn-danger rounded-xl px-4 py-2.5 text-sm
 `;
 
 const sectionCls = `
-  border border-gold-border rounded-3xl p-5 md:p-6 bg-navy
+  border border-gold-border rounded-3xl p-5 md:p-6 bg-navy-card
 `;
 
 function cleanOptionalText(value) {
@@ -157,13 +165,13 @@ function PreviewModal({ entry, loading, onClose, onEdit }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 overflow-y-auto p-4 md:p-8"
+      className="fixed inset-0 z-50 theme-overlay overflow-y-auto p-4 md:p-8 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Journal lesson preview"
     >
-      <div className="max-w-5xl mx-auto bg-navy-light border border-gold-border rounded-3xl shadow-2xl">
-        <div className="sticky top-0 z-10 bg-navy-light border-b border-gold-border rounded-t-3xl px-5 md:px-7 py-4 flex flex-wrap items-center gap-3">
+      <div className="max-w-5xl mx-auto bg-navy-light border border-gold-border rounded-3xl theme-card-shadow">
+        <div className="sticky top-0 z-10 theme-navbar border-b border-gold-border rounded-t-3xl px-5 md:px-7 py-4 flex flex-wrap items-center gap-3">
           <div>
             <p className="text-gold text-xs uppercase tracking-[0.18em] font-body">
               Admin preview
@@ -193,7 +201,7 @@ function PreviewModal({ entry, loading, onClose, onEdit }) {
 
         <article className="p-5 md:p-8">
           {loading && (
-            <p className="text-cream/40 font-body py-16 text-center">
+            <p className="text-cream-muted font-body py-16 text-center">
               Loading preview...
             </p>
           )}
@@ -203,8 +211,8 @@ function PreviewModal({ entry, loading, onClose, onEdit }) {
               <div
                 className={
                   entry.is_published
-                    ? "border border-green-400/25 bg-green-500/10 text-green-300 rounded-xl px-4 py-3 mb-6"
-                    : "border border-yellow-400/25 bg-yellow-500/10 text-yellow-200 rounded-xl px-4 py-3 mb-6"
+                    ? "border border-[var(--theme-success-border)] bg-[var(--theme-success-bg)] text-[var(--theme-success-text)] rounded-xl px-4 py-3 mb-6"
+                    : "border border-gold-border bg-gold/10 text-gold rounded-xl px-4 py-3 mb-6"
                 }
               >
                 {entry.is_published
@@ -212,7 +220,7 @@ function PreviewModal({ entry, loading, onClose, onEdit }) {
                   : "Private preview — this lesson is visible only to administrators."}
               </div>
 
-              <div className="flex flex-wrap gap-3 text-cream/45 font-body text-sm mb-7">
+              <div className="flex flex-wrap gap-3 text-cream-muted font-body text-sm mb-7">
                 <span>{entry.lesson_date}</span>
 
                 {entry.course_week && (
@@ -226,7 +234,7 @@ function PreviewModal({ entry, loading, onClose, onEdit }) {
                 )}
               </div>
 
-              <section className="border border-gold-border rounded-2xl bg-navy p-5 md:p-7">
+              <section className="border border-gold-border rounded-2xl bg-navy-card p-5 md:p-7">
                 <article
                   className="journal-markdown"
                   dangerouslySetInnerHTML={{
@@ -245,13 +253,13 @@ function PreviewModal({ entry, loading, onClose, onEdit }) {
                     {entry.vocab_items.map((vocab) => (
                       <span
                         key={vocab.id}
-                        className="border border-gold-border bg-gold/5 rounded-full px-3 py-1.5 text-cream/75 text-sm"
+                        className="border border-gold-border bg-gold/5 rounded-full px-3 py-1.5 text-cream-muted text-sm"
                       >
                         {vocab.article ? `${vocab.article} ` : ""}
 
                         {vocab.german_word}
 
-                        <span className="text-cream/40">
+                        <span className="text-cream-muted">
                           {" "}
                           → {vocab.english_word}
                         </span>
@@ -262,12 +270,12 @@ function PreviewModal({ entry, loading, onClose, onEdit }) {
               )}
 
               {entry.admin_notes?.trim() && (
-                <section className="border border-red-400/20 bg-red-500/5 rounded-2xl p-5 mt-8">
-                  <h3 className="font-display font-bold text-red-200 text-lg mb-2">
+                <section className="border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] rounded-2xl p-5 mt-8">
+                  <h3 className="font-display font-bold text-[var(--theme-danger-text)] text-lg mb-2">
                     Admin notes
                   </h3>
 
-                  <div className="whitespace-pre-wrap text-red-100/60 font-body leading-7">
+                  <div className="whitespace-pre-wrap text-[var(--theme-danger-text)] font-body leading-7">
                     {entry.admin_notes}
                   </div>
                 </section>
@@ -283,6 +291,10 @@ function PreviewModal({ entry, loading, onClose, onEdit }) {
 export default function AdminCourseJournal() {
   const navigate = useNavigate();
   const uploadInputRef = useRef(null);
+  const savedSnapshotRef = useRef(
+    createFormSnapshot(makeBlankJournal()),
+  );
+  const allowNavigationRef = useRef(false);
 
   const [entries, setEntries] = useState([]);
 
@@ -336,6 +348,21 @@ export default function AdminCourseJournal() {
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [isDirty, setIsDirty] = useState(false);
+
+  const hasEditorContent = Boolean(
+    form.title.trim() ||
+    form.markdown_content.trim(),
+  );
+
+  const hasLoadedJournal =
+    editingId !== null && hasEditorContent;
+
+  // New entries are protected as soon as the user changes the form.
+  // Existing entries are protected whenever they are loaded in the editor,
+  // even before the user makes another change.
+  const hasUnsavedChanges =
+    isDirty || hasLoadedJournal;
 
   const loadEntries = useCallback(async () => {
     setLoading(true);
@@ -440,6 +467,101 @@ export default function AdminCourseJournal() {
   }, [form.markdown_content]);
 
   useEffect(() => {
+    function handleBeforeUnload(event) {
+      if (!hasUnsavedChanges || allowNavigationRef.current) {
+        return;
+      }
+
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener(
+      "beforeunload",
+      handleBeforeUnload,
+    );
+
+    return () => {
+      window.removeEventListener(
+        "beforeunload",
+        handleBeforeUnload,
+      );
+    };
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    function handleDocumentClick(event) {
+      if (
+        !hasUnsavedChanges ||
+        allowNavigationRef.current ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+
+      const link = event.target.closest("a[href]");
+
+      if (!link) {
+        return;
+      }
+
+      const href = link.getAttribute("href");
+
+      if (
+        !href ||
+        href.startsWith("#") ||
+        href.startsWith("mailto:") ||
+        href.startsWith("tel:")
+      ) {
+        return;
+      }
+
+      const destination = new URL(
+        link.href,
+        window.location.href,
+      );
+
+      const current = new URL(
+        window.location.href,
+      );
+
+      if (
+        destination.pathname === current.pathname &&
+        destination.search === current.search &&
+        destination.hash === current.hash
+      ) {
+        return;
+      }
+
+      const confirmed = window.confirm(
+        "This journal is loaded in the editor. Leave this page without saving?",
+      );
+
+      if (!confirmed) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
+      allowNavigationRef.current = true;
+    }
+
+    document.addEventListener(
+      "click",
+      handleDocumentClick,
+      true,
+    );
+
+    return () => {
+      document.removeEventListener(
+        "click",
+        handleDocumentClick,
+        true,
+      );
+    };
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
     const term = vocabSearch.trim();
 
     if (term.length < 2) {
@@ -514,15 +636,41 @@ export default function AdminCourseJournal() {
     setSuccess("");
   }
 
+  function confirmDiscardChanges() {
+    if (!hasUnsavedChanges) {
+      return true;
+    }
+
+    return window.confirm(
+      "You have journal content in the editor. Leave without saving it?",
+    );
+  }
+
+  function navigateSafely(pathname) {
+    if (!confirmDiscardChanges()) {
+      return;
+    }
+
+    allowNavigationRef.current = true;
+    navigate(pathname);
+  }
+
   function updateForm(field, value) {
     setForm((current) => ({
       ...current,
       [field]: value,
     }));
+    setIsDirty(true);
   }
 
   function resetForm() {
-    setForm(makeBlankJournal());
+    const blankForm = makeBlankJournal();
+
+    setForm(blankForm);
+    savedSnapshotRef.current =
+      createFormSnapshot(blankForm);
+    setIsDirty(false);
+
     setEditingId(null);
     setPreviewHtml("");
     setDetectedCategories([]);
@@ -537,6 +685,10 @@ export default function AdminCourseJournal() {
   }
 
   function cancelEdit() {
+    if (!confirmDiscardChanges()) {
+      return;
+    }
+
     clearMessages();
     resetForm();
   }
@@ -560,9 +712,7 @@ export default function AdminCourseJournal() {
 
     mergeVocabIntoPool(linkedVocab);
 
-    setEditingId(entry.id);
-
-    setForm({
+    const nextForm = {
       lesson_date: entry.lesson_date || todayDate(),
       title: entry.title || "",
       slug: entry.slug || "",
@@ -575,7 +725,14 @@ export default function AdminCourseJournal() {
       admin_notes: entry.admin_notes || "",
       is_published: Boolean(entry.is_published),
       vocab_ids: linkedVocab.map((item) => item.id),
-    });
+    };
+
+    setEditingId(entry.id);
+    setForm(nextForm);
+
+    savedSnapshotRef.current =
+      createFormSnapshot(nextForm);
+    setIsDirty(false);
 
     setPreviewHtml(entry.rendered_html || "");
     setDetectedCategories(entry.practice_categories || []);
@@ -589,6 +746,13 @@ export default function AdminCourseJournal() {
   }
 
   async function startEdit(entry) {
+    if (
+      editingId !== entry.id &&
+      !confirmDiscardChanges()
+    ) {
+      return;
+    }
+
     clearMessages();
     setLoadingDetailId(entry.id);
 
@@ -629,6 +793,7 @@ export default function AdminCourseJournal() {
 
   function attachVocab(vocab) {
     mergeVocabIntoPool([vocab]);
+    setIsDirty(true);
 
     setForm((current) => {
       if (current.vocab_ids.includes(vocab.id)) {
@@ -643,6 +808,7 @@ export default function AdminCourseJournal() {
   }
 
   function removeVocab(vocabId) {
+    setIsDirty(true);
     setForm((current) => ({
       ...current,
       vocab_ids: current.vocab_ids.filter((id) => id !== vocabId),
@@ -650,6 +816,7 @@ export default function AdminCourseJournal() {
   }
 
   function togglePracticeCategory(category) {
+    setIsDirty(true);
     setForm((current) => {
       const selected = current.practice_categories.includes(category);
 
@@ -680,6 +847,11 @@ export default function AdminCourseJournal() {
 
     if (!file) return;
 
+    if (!confirmDiscardChanges()) {
+      event.target.value = "";
+      return;
+    }
+
     clearMessages();
     setImporting(true);
     setImportWarnings([]);
@@ -689,10 +861,8 @@ export default function AdminCourseJournal() {
 
       const parsed = data.parsed || {};
 
-      setEditingId(null);
-
-      setForm((current) => ({
-        ...current,
+      const importedForm = {
+        ...form,
         lesson_date: parsed.lesson_date || todayDate(),
         title: parsed.title || "",
         slug: parsed.slug || "",
@@ -702,9 +872,14 @@ export default function AdminCourseJournal() {
         practice_categories: parsed.practice_categories || [],
         auto_detect_categories: false,
         source_filename: parsed.source_filename || file.name,
+        admin_notes: "",
         is_published: false,
         vocab_ids: parsed.vocab_ids || [],
-      }));
+      };
+
+      setEditingId(null);
+      setForm(importedForm);
+      setIsDirty(true);
 
       setPreviewHtml(parsed.rendered_html || "");
       setDetectedCategories(parsed.practice_categories || []);
@@ -880,9 +1055,11 @@ export default function AdminCourseJournal() {
         );
       }
 
+      allowNavigationRef.current = true;
       resetForm();
-      setPage(1);
+      allowNavigationRef.current = false;
 
+      setPage(1);
       await loadEntries();
     } catch (err) {
       if (err.fields && Object.keys(err.fields).length) {
@@ -900,6 +1077,14 @@ export default function AdminCourseJournal() {
   }
 
   async function togglePublication(entry) {
+    if (editingId === entry.id && hasUnsavedChanges) {
+      setError(
+        "This journal has unsaved edits. Save or cancel those edits before changing its publication status.",
+      );
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     const nextPublished = !entry.is_published;
 
     const message = nextPublished
@@ -912,17 +1097,54 @@ export default function AdminCourseJournal() {
     setActionId(entry.id);
 
     try {
-      if (nextPublished) {
-        await adminPublishCourseJournal(entry.id);
-        setSuccess("Journal lesson published.");
-      } else {
-        await adminUnpublishCourseJournal(entry.id);
-        setSuccess("Journal lesson made private.");
+      try {
+        if (nextPublished) {
+          await adminPublishCourseJournal(entry.id);
+        } else {
+          await adminUnpublishCourseJournal(entry.id);
+        }
+      } catch (publicationError) {
+        const detail = await adminCourseJournalDetail(entry.id);
+        const linkedVocab = detail.vocab_items || [];
+
+        await adminUpdateCourseJournal(entry.id, {
+          lesson_date: detail.lesson_date,
+          title: detail.title,
+          slug: cleanOptionalText(detail.slug),
+          course_week: detail.course_week
+            ? Number(detail.course_week)
+            : null,
+          markdown_content: detail.markdown_content || "",
+          excerpt: cleanOptionalText(detail.excerpt),
+          practice_categories: detail.practice_categories || [],
+          source_filename: cleanOptionalText(detail.source_filename),
+          admin_notes: cleanOptionalText(detail.admin_notes),
+          vocab_ids: linkedVocab.map((item) => item.id),
+          is_published: nextPublished,
+        });
       }
+
+      setEntries((current) =>
+        current.map((item) =>
+          item.id === entry.id
+            ? { ...item, is_published: nextPublished }
+            : item,
+        ),
+      );
+
+      setSuccess(
+        nextPublished
+          ? "Journal lesson published."
+          : "Journal lesson made private.",
+      );
 
       await loadEntries();
     } catch (err) {
-      setError(err.message || "Publication status could not be changed.");
+      setError(
+        err.message ||
+          "Publication status could not be changed.",
+      );
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setActionId(null);
     }
@@ -970,7 +1192,7 @@ export default function AdminCourseJournal() {
   }
 
   return (
-    <div className="pt-16 min-h-screen bg-navy">
+    <div className="pt-16 min-h-screen bg-navy text-cream">
       <div className="max-w-7xl mx-auto px-4 md:px-6 py-10">
         <header className="flex flex-wrap items-start gap-4 mb-8">
           <div>
@@ -982,14 +1204,14 @@ export default function AdminCourseJournal() {
               Course Journal Administration
             </h1>
 
-            <p className="text-cream/45 font-body mt-2 max-w-3xl leading-7">
+            <p className="text-cream-muted font-body mt-2 max-w-3xl leading-7">
               Write, preview, import, export, and publish Markdown lesson files.
             </p>
           </div>
 
           <button
             type="button"
-            onClick={() => navigate("/admin")}
+            onClick={() => navigateSafely("/admin")}
             className={`${secondaryBtn} ml-auto`}
           >
             ← Back to Dashboard
@@ -997,19 +1219,19 @@ export default function AdminCourseJournal() {
         </header>
 
         {error && (
-          <div className="text-red-300 text-sm font-body bg-red-500/10 border border-red-400/25 rounded-xl px-4 py-3 mb-6">
+          <div className="text-[var(--theme-danger-text)] text-sm font-body bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] rounded-xl px-4 py-3 mb-6">
             {error}
           </div>
         )}
 
         {success && (
-          <div className="text-green-300 text-sm font-body bg-green-500/10 border border-green-400/25 rounded-xl px-4 py-3 mb-6">
+          <div className="text-[var(--theme-success-text)] text-sm font-body bg-[var(--theme-success-bg)] border border-[var(--theme-success-border)] rounded-xl px-4 py-3 mb-6">
             {success}
           </div>
         )}
 
         {importWarnings.length > 0 && (
-          <div className="border border-yellow-400/25 bg-yellow-500/10 text-yellow-100 rounded-xl px-4 py-4 mb-6">
+          <div className="border border-gold-border bg-gold/10 text-gold rounded-xl px-4 py-4 mb-6">
             <p className="font-display font-bold mb-2">Import warnings</p>
 
             <ul className="list-disc pl-5 space-y-1 text-sm font-body">
@@ -1022,23 +1244,23 @@ export default function AdminCourseJournal() {
 
         <section className="grid sm:grid-cols-3 gap-4 mb-8">
           <div className="border border-gold-border rounded-2xl p-5 bg-navy-light">
-            <p className="text-cream/35 font-body text-sm">Total lessons</p>
+            <p className="text-cream-faint font-body text-sm">Total lessons</p>
 
             <p className="text-cream font-display font-bold text-4xl mt-2">
               {counts.total}
             </p>
           </div>
 
-          <div className="border border-green-400/20 rounded-2xl p-5 bg-green-500/5">
-            <p className="text-green-300/70 font-body text-sm">Published</p>
+          <div className="border border-[var(--theme-success-border)] rounded-2xl p-5 bg-[var(--theme-success-bg)]">
+            <p className="text-[var(--theme-success-text)] font-body text-sm">Published</p>
 
-            <p className="text-green-200 font-display font-bold text-4xl mt-2">
+            <p className="text-[var(--theme-success-text)] font-display font-bold text-4xl mt-2">
               {counts.published}
             </p>
           </div>
 
           <div className="border border-gold-border rounded-2xl p-5 bg-navy-light">
-            <p className="text-cream/35 font-body text-sm">Private</p>
+            <p className="text-cream-faint font-body text-sm">Private</p>
 
             <p className="text-cream font-display font-bold text-4xl mt-2">
               {counts.private}
@@ -1051,7 +1273,7 @@ export default function AdminCourseJournal() {
             event.preventDefault();
             saveEntry(form.is_published);
           }}
-          className="border border-gold-border rounded-3xl p-5 md:p-8 mb-10 bg-navy-light shadow-[0_0_40px_rgba(0,0,0,0.18)]"
+          className="border border-gold-border rounded-3xl p-5 md:p-8 mb-10 bg-navy-light theme-card-shadow"
         >
           <div className="flex flex-wrap items-start gap-3 mb-7">
             <div>
@@ -1059,10 +1281,16 @@ export default function AdminCourseJournal() {
                 {editingId ? "Edit Markdown lesson" : "Add Markdown lesson"}
               </h2>
 
-              <p className="text-cream/40 font-body mt-1">
+              <p className="text-cream-muted font-body mt-1">
                 Imported lessons remain private until you explicitly publish
                 them.
               </p>
+
+              {hasUnsavedChanges && (
+                <span className="mt-3 inline-flex rounded-full border border-gold-border bg-gold/10 px-3 py-1 font-body text-xs font-semibold text-gold">
+                  Journal loaded — save before leaving
+                </span>
+              )}
             </div>
 
             {editingId && (
@@ -1077,7 +1305,7 @@ export default function AdminCourseJournal() {
           </div>
 
           {editingId && form.is_published && (
-            <div className="border border-green-400/20 bg-green-500/5 text-green-200/80 rounded-xl px-4 py-3 mb-6 font-body text-sm">
+            <div className="border border-[var(--theme-success-border)] bg-[var(--theme-success-bg)] text-[var(--theme-success-text)] rounded-xl px-4 py-3 mb-6 font-body text-sm">
               This lesson is public. Updating it as published immediately
               changes the public page.
             </div>
@@ -1127,9 +1355,9 @@ export default function AdminCourseJournal() {
             </div>
 
             {form.source_filename && (
-              <p className="text-cream/35 font-body text-sm">
+              <p className="text-cream-faint font-body text-sm">
                 Source file:{" "}
-                <span className="text-cream/65">{form.source_filename}</span>
+                <span className="text-cream-muted">{form.source_filename}</span>
               </p>
             )}
           </div>
@@ -1141,7 +1369,7 @@ export default function AdminCourseJournal() {
 
             <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
               <div>
-                <label className="block text-cream/45 font-body text-sm mb-2">
+                <label className="block text-cream-muted font-body text-sm mb-2">
                   Lesson date *
                 </label>
 
@@ -1157,7 +1385,7 @@ export default function AdminCourseJournal() {
               </div>
 
               <div className="xl:col-span-2">
-                <label className="block text-cream/45 font-body text-sm mb-2">
+                <label className="block text-cream-muted font-body text-sm mb-2">
                   Lesson title *
                 </label>
 
@@ -1172,7 +1400,7 @@ export default function AdminCourseJournal() {
               </div>
 
               <div>
-                <label className="block text-cream/45 font-body text-sm mb-2">
+                <label className="block text-cream-muted font-body text-sm mb-2">
                   Course week
                 </label>
 
@@ -1189,7 +1417,7 @@ export default function AdminCourseJournal() {
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-cream/45 font-body text-sm mb-2">
+                <label className="block text-cream-muted font-body text-sm mb-2">
                   Slug
                 </label>
 
@@ -1202,7 +1430,7 @@ export default function AdminCourseJournal() {
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-cream/45 font-body text-sm mb-2">
+                <label className="block text-cream-muted font-body text-sm mb-2">
                   Excerpt
                 </label>
 
@@ -1217,7 +1445,7 @@ export default function AdminCourseJournal() {
                   }
                 />
 
-                <p className="text-cream/25 text-xs mt-1 text-right">
+                <p className="text-cream-faint text-xs mt-1 text-right">
                   {form.excerpt.length}/500
                 </p>
               </div>
@@ -1231,20 +1459,20 @@ export default function AdminCourseJournal() {
                   Markdown editor and preview
                 </h3>
 
-                <p className="text-cream/35 font-body text-sm mt-1">
+                <p className="text-cream-faint font-body text-sm mt-1">
                   The preview uses the same sanitized backend renderer as the
                   public page.
                 </p>
               </div>
 
-              <span className="ml-auto text-cream/30 font-body text-xs">
+              <span className="ml-auto text-cream-faint font-body text-xs">
                 {form.markdown_content.length.toLocaleString()} characters
               </span>
             </div>
 
             <div className="grid xl:grid-cols-2 gap-5">
               <div>
-                <label className="block text-cream/45 font-body text-sm mb-2">
+                <label className="block text-cream-muted font-body text-sm mb-2">
                   Markdown content
                 </label>
 
@@ -1260,23 +1488,23 @@ export default function AdminCourseJournal() {
               </div>
 
               <div>
-                <label className="block text-cream/45 font-body text-sm mb-2">
+                <label className="block text-cream-muted font-body text-sm mb-2">
                   Rendered preview
                 </label>
 
-                <div className="min-h-[650px] border border-gold-border rounded-xl bg-navy-light p-5 md:p-7 overflow-x-auto">
+                <div className="min-h-[650px] border border-gold-border rounded-xl bg-navy-light p-5 md:p-7 overflow-x-auto theme-card-shadow">
                   {previewLoading && (
-                    <p className="text-cream/35 font-body">
+                    <p className="text-cream-faint font-body">
                       Updating preview...
                     </p>
                   )}
 
                   {previewError && (
-                    <p className="text-red-300 font-body">{previewError}</p>
+                    <p className="text-[var(--theme-danger-text)] font-body">{previewError}</p>
                   )}
 
                   {!previewLoading && !previewError && !previewHtml && (
-                    <p className="text-cream/25 font-body italic">
+                    <p className="text-cream-faint font-body italic">
                       Enter Markdown to display the preview.
                     </p>
                   )}
@@ -1299,7 +1527,7 @@ export default function AdminCourseJournal() {
               Practice categories
             </h3>
 
-            <label className="inline-flex items-center gap-3 text-cream/70 font-body mb-5 cursor-pointer">
+            <label className="inline-flex items-center gap-3 text-cream-muted font-body mb-5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={form.auto_detect_categories}
@@ -1312,7 +1540,7 @@ export default function AdminCourseJournal() {
 
             {form.auto_detect_categories ? (
               <div>
-                <p className="text-cream/35 text-sm font-body mb-3">
+                <p className="text-cream-faint text-sm font-body mb-3">
                   Currently detected:
                 </p>
 
@@ -1327,7 +1555,7 @@ export default function AdminCourseJournal() {
                       </span>
                     ))
                   ) : (
-                    <span className="text-cream/25 text-sm font-body">
+                    <span className="text-cream-faint text-sm font-body">
                       No standard practice headings detected.
                     </span>
                   )}
@@ -1338,7 +1566,7 @@ export default function AdminCourseJournal() {
                 {PRACTICE_OPTIONS.map(([value, label]) => (
                   <label
                     key={value}
-                    className="inline-flex items-center gap-2 border border-gold-border rounded-xl px-3 py-2 text-cream/70 cursor-pointer"
+                    className="inline-flex items-center gap-2 border border-gold-border rounded-xl px-3 py-2 text-cream-muted cursor-pointer"
                   >
                     <input
                       type="checkbox"
@@ -1375,7 +1603,7 @@ export default function AdminCourseJournal() {
                     {selectedVocab.map((vocab) => (
                       <span
                         key={vocab.id}
-                        className="inline-flex items-center gap-2 border border-gold-border bg-gold/5 rounded-full px-3 py-1.5 text-sm text-cream/80"
+                        className="inline-flex items-center gap-2 border border-gold-border bg-gold/5 rounded-full px-3 py-1.5 text-sm text-cream-muted"
                       >
                         <span>
                           {vocab.article ? `${vocab.article} ` : ""}
@@ -1383,7 +1611,7 @@ export default function AdminCourseJournal() {
                           {vocab.german_word}
 
                           {vocab.english_word && (
-                            <span className="text-cream/40">
+                            <span className="text-cream-muted">
                               {" "}
                               → {vocab.english_word}
                             </span>
@@ -1393,7 +1621,7 @@ export default function AdminCourseJournal() {
                         <button
                           type="button"
                           onClick={() => removeVocab(vocab.id)}
-                          className="text-red-300/80 hover:text-red-300 text-lg leading-none"
+                          className="text-[var(--theme-danger-text)]/80 hover:text-[var(--theme-danger-text)] text-lg leading-none"
                           aria-label={`Remove ${vocab.german_word}`}
                         >
                           ×
@@ -1402,33 +1630,33 @@ export default function AdminCourseJournal() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-cream/30 font-body text-sm">
+                  <p className="text-cream-faint font-body text-sm">
                     No vocabulary linked yet.
                   </p>
                 )}
               </div>
 
               <div className="border border-gold-border rounded-2xl p-4 bg-navy-light">
-                <label className="block text-cream/45 font-body text-sm mb-2">
+                <label className="block text-cream-muted font-body text-sm mb-2">
                   Search existing vocabulary
                 </label>
 
                 <input
-                  className={`${inputCls} bg-navy mb-3`}
+                  className={`${inputCls} bg-input-bg mb-3`}
                   value={vocabSearch}
                   placeholder="Search German or English..."
                   onChange={(event) => setVocabSearch(event.target.value)}
                 />
 
-                <div className="border border-gold-border rounded-xl overflow-hidden bg-navy min-h-[150px]">
+                <div className="border border-gold-border rounded-xl overflow-hidden bg-input-bg min-h-[150px]">
                   {vocabSearch.trim().length < 2 && (
-                    <p className="text-cream/30 p-4 font-body text-sm">
+                    <p className="text-cream-faint p-4 font-body text-sm">
                       Type at least two characters.
                     </p>
                   )}
 
                   {searchingVocab && (
-                    <p className="text-cream/30 p-4 font-body text-sm">
+                    <p className="text-cream-faint p-4 font-body text-sm">
                       Searching...
                     </p>
                   )}
@@ -1436,7 +1664,7 @@ export default function AdminCourseJournal() {
                   {!searchingVocab &&
                     vocabSearch.trim().length >= 2 &&
                     availableVocabResults.length === 0 && (
-                      <p className="text-cream/30 p-4 font-body text-sm">
+                      <p className="text-cream-faint p-4 font-body text-sm">
                         No matching vocabulary found.
                       </p>
                     )}
@@ -1454,7 +1682,7 @@ export default function AdminCourseJournal() {
                         {vocab.german_word}
                       </span>
 
-                      <span className="text-cream/45 ml-2">
+                      <span className="text-cream-muted ml-2">
                         → {vocab.english_word}
                       </span>
 
@@ -1531,12 +1759,12 @@ export default function AdminCourseJournal() {
                 Journal entries
               </h2>
 
-              <p className="text-cream/40 font-body text-sm mt-1">
+              <p className="text-cream-muted font-body text-sm mt-1">
                 Search, preview, download, publish, edit, or delete lessons.
               </p>
             </div>
 
-            <span className="ml-auto text-cream/35 text-sm">
+            <span className="ml-auto text-cream-faint text-sm">
               {pagination.total_items} result
               {pagination.total_items === 1 ? "" : "s"}
             </span>
@@ -1603,7 +1831,7 @@ export default function AdminCourseJournal() {
         </section>
 
         {loading && (
-          <div className="text-cream/35 font-body py-10 text-center">
+          <div className="text-cream-faint font-body py-10 text-center">
             Loading journal entries...
           </div>
         )}
@@ -1619,7 +1847,7 @@ export default function AdminCourseJournal() {
               return (
                 <article
                   key={entry.id}
-                  className="border border-gold-border rounded-2xl p-5 md:p-6 bg-navy-light hover:border-gold/40 transition-colors"
+                  className="border border-gold-border rounded-2xl p-5 md:p-6 bg-navy-light theme-card-shadow hover:border-gold/50 transition-colors"
                 >
                   <div className="flex flex-wrap items-start gap-3">
                     <div className="min-w-0">
@@ -1629,7 +1857,7 @@ export default function AdminCourseJournal() {
                         </span>
 
                         {entry.course_week && (
-                          <span className="text-cream/40 text-xs border border-gold-border rounded-full px-2 py-0.5">
+                          <span className="text-cream-muted text-xs border border-gold-border rounded-full px-2 py-0.5">
                             Week {entry.course_week}
                           </span>
                         )}
@@ -1637,8 +1865,8 @@ export default function AdminCourseJournal() {
                         <span
                           className={
                             entry.is_published
-                              ? "text-green-300 text-xs border border-green-400/25 bg-green-500/5 rounded-full px-2.5 py-1"
-                              : "text-yellow-200 text-xs border border-yellow-400/20 bg-yellow-500/5 rounded-full px-2.5 py-1"
+                              ? "text-[var(--theme-success-text)] text-xs border border-[var(--theme-success-border)] bg-[var(--theme-success-bg)] rounded-full px-2.5 py-1"
+                              : "text-gold text-xs border border-gold-border bg-gold/5 rounded-full px-2.5 py-1"
                           }
                         >
                           {entry.is_published ? "Published" : "Private"}
@@ -1686,13 +1914,17 @@ export default function AdminCourseJournal() {
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() =>
+                          onClick={() => {
+                            if (!confirmDiscardChanges()) {
+                              return;
+                            }
+
                             window.open(
                               `/course-journal/${entry.slug}`,
                               "_blank",
                               "noopener,noreferrer",
-                            )
-                          }
+                            );
+                          }}
                           className={secondaryBtn}
                         >
                           Public page
@@ -1720,7 +1952,7 @@ export default function AdminCourseJournal() {
                   </div>
 
                   {entry.excerpt && (
-                    <p className="text-cream/55 font-body leading-7 mt-4 line-clamp-3">
+                    <p className="text-cream-muted font-body leading-7 mt-4 line-clamp-3">
                       {entry.excerpt}
                     </p>
                   )}
@@ -1743,7 +1975,7 @@ export default function AdminCourseJournal() {
                       {entry.vocab_items.slice(0, 8).map((vocab) => (
                         <span
                           key={vocab.id}
-                          className="text-xs text-cream/55 border border-gold-border rounded-full px-2.5 py-1"
+                          className="text-xs text-cream-muted border border-gold-border rounded-full px-2.5 py-1"
                         >
                           {vocab.article ? `${vocab.article} ` : ""}
 
@@ -1752,7 +1984,7 @@ export default function AdminCourseJournal() {
                       ))}
 
                       {entry.vocab_items.length > 8 && (
-                        <span className="text-xs text-cream/35 px-2.5 py-1">
+                        <span className="text-xs text-cream-faint px-2.5 py-1">
                           +{entry.vocab_items.length - 8} more
                         </span>
                       )}
@@ -1760,12 +1992,12 @@ export default function AdminCourseJournal() {
                   )}
 
                   {entry.source_filename && (
-                    <div className="text-cream/30 font-body text-xs mt-4">
+                    <div className="text-cream-faint font-body text-xs mt-4">
                       Source: {entry.source_filename}
                     </div>
                   )}
 
-                  <div className="text-cream/25 font-body text-xs mt-5">
+                  <div className="text-cream-faint font-body text-xs mt-5">
                     Last updated:{" "}
                     {entry.updated_at
                       ? new Date(entry.updated_at).toLocaleString()
@@ -1777,7 +2009,7 @@ export default function AdminCourseJournal() {
 
             {entries.length === 0 && (
               <div className="border border-gold-border rounded-2xl p-12 text-center bg-navy-light">
-                <p className="text-cream/30 font-body italic">
+                <p className="text-cream-faint font-body italic">
                   No journal entries match the current filters.
                 </p>
               </div>
@@ -1796,7 +2028,7 @@ export default function AdminCourseJournal() {
               Previous
             </button>
 
-            <span className="text-cream/45 font-body text-sm">
+            <span className="text-cream-muted font-body text-sm">
               Page {pagination.page} of {pagination.total_pages}
             </span>
 

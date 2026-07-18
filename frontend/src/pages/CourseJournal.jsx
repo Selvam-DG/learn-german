@@ -1,28 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
-
 import { Link } from "react-router-dom";
-
 import { listCourseJournal } from "../api";
 
 const inputCls = `
-  w-full bg-navy border border-gold-border rounded-xl px-4 py-3
-  text-cream font-body text-sm outline-none
-  focus:border-gold focus:ring-1 focus:ring-gold/30
-  transition-all placeholder:text-cream/25
+  theme-input
+  w-full rounded-xl
+  border border-gold-border
+  bg-input-bg
+  px-4 py-3
+  font-body text-sm text-cream
+  outline-none
+  focus:border-gold
+  focus:ring-2 focus:ring-gold/15
 `;
 
 const selectCls = `
-  w-full bg-navy border border-gold-border rounded-xl px-4 py-3
-  text-cream font-body text-sm outline-none cursor-pointer
-  focus:border-gold focus:ring-1 focus:ring-gold/30 transition-all
-`;
-
-const secondaryBtn = `
-  inline-flex items-center justify-center rounded-xl px-4 py-2.5
-  border border-gold-border text-cream/75 bg-gold/5
-  font-body text-sm hover:border-gold/60 hover:text-cream
-  hover:bg-gold/10 disabled:opacity-40 disabled:cursor-not-allowed
-  transition-all cursor-pointer
+  w-full cursor-pointer rounded-xl
+  border border-gold-border
+  bg-input-bg
+  px-4 py-3
+  font-body text-sm text-cream
+  outline-none
+  focus:border-gold
+  focus:ring-2 focus:ring-gold/15
 `;
 
 const PRACTICE_LABELS = {
@@ -39,10 +39,6 @@ function getPracticeLabels(entry) {
   return (entry.practice_categories || [])
     .map((category) => PRACTICE_LABELS[category])
     .filter(Boolean);
-}
-
-function createSummary(entry) {
-  return entry.excerpt || "";
 }
 
 export default function CourseJournal() {
@@ -105,12 +101,12 @@ export default function CourseJournal() {
   }, [loadJournal]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       setSearch(searchInput.trim());
       setPage(1);
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => window.clearTimeout(timer);
   }, [searchInput]);
 
   function resetFilters() {
@@ -123,27 +119,29 @@ export default function CourseJournal() {
   }
 
   return (
-    <div className="pt-16 min-h-screen bg-navy">
-      <section className="relative overflow-hidden border-b border-gold-border">
-        <div className="absolute inset-0 bg-radial-gold pointer-events-none" />
+    <div className="min-h-screen bg-navy pt-16 text-cream">
+      <section className="relative overflow-hidden border-b border-gold-border bg-navy">
+        <div className="pointer-events-none absolute inset-0 bg-radial-gold" />
 
-        <div className="relative max-w-6xl mx-auto px-6 py-20 text-center">
-          <p className="text-gold font-body text-xs uppercase tracking-[0.22em] mb-4">
+        <div className="relative mx-auto max-w-6xl px-6 py-20 text-center">
+          <p className="mb-4 font-body text-xs font-semibold uppercase tracking-[0.22em] text-gold">
             My learning journey
           </p>
 
-          <h1 className="font-display font-black text-cream text-4xl md:text-6xl">
+          <h1 className="font-display text-4xl font-black text-cream md:text-6xl">
             Berufssprache B2
-            <span className="block text-gold mt-2">Course Journal</span>
+            <span className="theme-accent-text mt-2 block">
+              Course Journal
+            </span>
           </h1>
 
-          <p className="max-w-2xl mx-auto text-cream/50 font-body leading-8 mt-6 text-lg">
+          <p className="mx-auto mt-6 max-w-2xl font-body text-lg leading-8 text-cream-muted">
             A continuous record of course topics, vocabulary, grammar, homework,
             and speaking, reading, listening, and writing practice.
           </p>
 
-          <div className="mt-8 inline-flex items-center gap-2 border border-gold-border bg-gold/5 rounded-full px-4 py-2 text-cream/55 font-body text-sm">
-            <span className="text-gold font-bold">
+          <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-gold-border bg-gold/5 px-4 py-2 font-body text-sm text-cream-muted">
+            <span className="font-bold text-gold">
               {pagination.total_items}
             </span>
             published lesson
@@ -152,9 +150,9 @@ export default function CourseJournal() {
         </div>
       </section>
 
-      <main className="max-w-6xl mx-auto px-6 py-12">
-        <section className="border border-gold-border rounded-3xl p-5 md:p-6 bg-navy-light mb-10">
-          <div className="grid md:grid-cols-2 xl:grid-cols-5 gap-3">
+      <main className="mx-auto max-w-6xl px-6 py-12">
+        <section className="theme-card-shadow mb-10 rounded-3xl border border-gold-border bg-navy-light p-5 md:p-6">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             <input
               className={`${inputCls} md:col-span-2`}
               value={searchInput}
@@ -213,7 +211,7 @@ export default function CourseJournal() {
 
           <button
             type="button"
-            className={`${secondaryBtn} mt-4`}
+            className="btn-outline mt-4"
             onClick={resetFilters}
           >
             Reset filters
@@ -221,26 +219,26 @@ export default function CourseJournal() {
         </section>
 
         {error && (
-          <div className="text-red-300 font-body text-sm border border-red-400/25 bg-red-500/10 rounded-xl px-4 py-3 mb-6">
+          <div className="mb-6 rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] px-4 py-3 font-body text-sm text-[var(--theme-danger-text)]">
             {error}
           </div>
         )}
 
         {loading && (
-          <div className="text-center text-cream/35 font-body py-16">
+          <div className="py-16 text-center font-body text-cream-muted">
             Loading course journal...
           </div>
         )}
 
         {!loading && entries.length === 0 && (
-          <div className="border border-gold-border rounded-3xl bg-navy-light py-16 px-6 text-center">
-            <div className="text-4xl mb-4">📖</div>
+          <div className="theme-card-shadow rounded-3xl border border-gold-border bg-navy-light px-6 py-16 text-center">
+            <div className="mb-4 text-4xl">📖</div>
 
-            <h2 className="font-display font-bold text-cream text-2xl">
+            <h2 className="font-display text-2xl font-bold text-cream">
               No published lessons found
             </h2>
 
-            <p className="text-cream/40 font-body mt-2">
+            <p className="mt-2 font-body text-cream-muted">
               There are no public journal entries matching the current filters.
             </p>
           </div>
@@ -248,57 +246,61 @@ export default function CourseJournal() {
 
         {!loading && entries.length > 0 && (
           <div className="relative">
-            <div className="hidden md:block absolute top-0 bottom-0 left-[95px] w-px bg-gold-border" />
+            <div className="absolute bottom-0 left-[95px] top-0 hidden w-px bg-gold-border md:block" />
 
             <div className="space-y-6">
               {entries.map((entry) => {
                 const labels = getPracticeLabels(entry);
-                const summary = createSummary(entry);
+                const summary = entry.excerpt || "";
 
                 return (
                   <article
                     key={entry.id}
-                    className="relative md:grid md:grid-cols-[165px_1fr] gap-6"
+                    className="relative gap-6 md:grid md:grid-cols-[165px_1fr]"
                   >
                     <div className="relative mb-3 md:mb-0">
-                      <div className="text-gold font-display font-bold">
+                      <div className="font-display font-bold text-gold">
                         {entry.lesson_date}
                       </div>
 
                       {entry.course_week && (
-                        <div className="text-cream/35 font-body text-sm mt-1">
+                        <div className="mt-1 font-body text-sm text-cream-muted">
                           Course week {entry.course_week}
                         </div>
                       )}
 
-                      <div className="hidden md:block absolute top-2 left-[89px] w-3 h-3 rounded-full bg-gold border-4 border-navy box-content" />
+                      <div className="absolute left-[89px] top-2 hidden h-3 w-3 rounded-full border-4 border-navy bg-gold box-content md:block" />
                     </div>
 
                     <Link
                       to={`/course-journal/${entry.slug}`}
                       className="
-                        block border border-gold-border rounded-3xl
-                        bg-navy-light p-5 md:p-7 no-underline
-                        hover:border-gold/50 hover:-translate-y-1
+                        theme-card-shadow block
+                        rounded-3xl border border-gold-border
+                        bg-navy-light p-5 no-underline
                         transition-all duration-200
+                        hover:-translate-y-1
+                        hover:border-gold/60
+                        hover:bg-gold/5
+                        md:p-7
                       "
                     >
-                      <h2 className="font-display font-bold text-cream text-2xl mb-3">
+                      <h2 className="mb-3 font-display text-2xl font-bold text-cream">
                         {entry.title}
                       </h2>
 
                       {summary && (
-                        <p className="text-cream/55 font-body leading-7 mb-5">
+                        <p className="mb-5 font-body leading-7 text-cream-muted">
                           {summary}
                         </p>
                       )}
 
                       {labels.length > 0 && (
-                        <div className="flex flex-wrap gap-2 mb-5">
+                        <div className="mb-5 flex flex-wrap gap-2">
                           {labels.map((label) => (
                             <span
                               key={label}
-                              className="text-xs text-gold/80 border border-gold-border bg-gold/5 rounded-full px-2.5 py-1"
+                              className="rounded-full border border-gold-border bg-gold/5 px-2.5 py-1 text-xs text-gold"
                             >
                               {label}
                             </span>
@@ -307,27 +309,26 @@ export default function CourseJournal() {
                       )}
 
                       {entry.vocab_items?.length > 0 && (
-                        <div className="flex flex-wrap gap-2 mb-5">
+                        <div className="mb-5 flex flex-wrap gap-2">
                           {entry.vocab_items.slice(0, 6).map((vocab) => (
                             <span
                               key={vocab.id}
-                              className="text-xs text-cream/55 border border-white/10 rounded-full px-2.5 py-1"
+                              className="rounded-full border border-gold-border bg-navy-card px-2.5 py-1 text-xs text-cream-muted"
                             >
                               {vocab.article ? `${vocab.article} ` : ""}
-
                               {vocab.german_word}
                             </span>
                           ))}
 
                           {entry.vocab_items.length > 6 && (
-                            <span className="text-xs text-cream/30 px-2.5 py-1">
+                            <span className="px-2.5 py-1 text-xs text-cream-faint">
                               +{entry.vocab_items.length - 6} more
                             </span>
                           )}
                         </div>
                       )}
 
-                      <span className="text-gold font-body text-sm">
+                      <span className="font-body text-sm font-semibold text-gold">
                         Read lesson →
                       </span>
                     </Link>
@@ -339,23 +340,25 @@ export default function CourseJournal() {
         )}
 
         {pagination.total_pages > 1 && (
-          <div className="flex justify-center items-center gap-4 mt-10">
+          <div className="mt-10 flex items-center justify-center gap-4">
             <button
               type="button"
-              className={secondaryBtn}
+              className="btn-outline"
               disabled={!pagination.has_previous}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              onClick={() =>
+                setPage((current) => Math.max(1, current - 1))
+              }
             >
               Previous
             </button>
 
-            <span className="text-cream/45 font-body text-sm">
+            <span className="font-body text-sm text-cream-muted">
               Page {pagination.page} of {pagination.total_pages}
             </span>
 
             <button
               type="button"
-              className={secondaryBtn}
+              className="btn-outline"
               disabled={!pagination.has_next}
               onClick={() => setPage((current) => current + 1)}
             >
