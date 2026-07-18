@@ -22,6 +22,8 @@ def to_dict(v):
         "article": enum_to_value(v.article),
         "plural": v.plural,
         "phrases": v.phrases,
+        "synonyms": v.synonyms or [],
+        "notes": v.notes or "",
         "created_at": v.created_at.isoformat() if v.created_at else None,
     }
 
@@ -74,6 +76,17 @@ def create_vocab():
     err = validate_payload(data)
     if err:
         return {"error": err}, 400
+    synonyms = data.get("synonyms") or []
+
+    if not isinstance(synonyms, list):
+        return {"error": "synonyms must be a list"}, 400
+
+    synonyms = [
+        str(item).strip()
+        for item in synonyms
+        if str(item).strip()
+    ]
+
 
     v = Vocab(
         german_word=data["german_word"].strip(),
@@ -82,6 +95,8 @@ def create_vocab():
         article=(data.get("article").strip() if data.get("article") else None),
         plural=(data.get("plural") or None),
         phrases=(data.get("phrases") or None),
+        synonyms=synonyms,
+        notes=(data.get("notes") or "").strip() or None,
     )
 
     try:
@@ -111,23 +126,52 @@ def update_vocab(vid):
     data = request.get_json(force=True)
 
     err = validate_payload(data, partial=True)
+
     if err:
         return {"error": err}, 400
 
-    for field in ["german_word","english_word","parts_of_speech","article","plural","phrases"]:
-        if field in data:
-            val = data[field]
-            if isinstance(val, str):
-                val = val.strip()
-            if field == "article" and (val == "" or val is None):
-                val = None
-            setattr(v, field, val)
+    text_fields = [
+        "german_word",
+        "english_word",
+        "parts_of_speech",
+        "article",
+        "plural",
+        "phrases",
+        "notes",
+    ]
+
+    for field in text_fields:
+        if field not in data:
+            continue
+
+        value = data[field]
+
+        if isinstance(value, str):
+            value = value.strip()
+
+        if field in {"article", "plural", "phrases", "notes"}:
+            value = value or None
+
+        setattr(v, field, value)
+
+    if "synonyms" in data:
+        synonyms = data.get("synonyms") or []
+
+        if not isinstance(synonyms, list):
+            return {"error": "synonyms must be a list"}, 400
+
+        v.synonyms = [
+            str(item).strip()
+            for item in synonyms
+            if str(item).strip()
+        ]
 
     try:
         db.session.commit()
-    except Exception:
+
+    except IntegrityError:
         db.session.rollback()
-        return {"error": "Update failed (maybe duplicate)."}, 409
+        return {"error": "Update failed because of a duplicate."}, 409
 
     return to_dict(v)
 

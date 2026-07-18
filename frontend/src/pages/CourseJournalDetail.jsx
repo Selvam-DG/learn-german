@@ -1,27 +1,8 @@
+import { useEffect, useState } from "react";
 
-import { useEffect, useMemo, useState,} from "react";
-import { Link, useParams,} from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+
 import { courseJournalDetail } from "../api";
-
-
-function Section({ title, content }) {
-  if (!content?.trim()) {
-    return null;
-  }
-
-  return (
-    <section className="border border-gold-border rounded-2xl bg-navy-light p-5 md:p-7">
-      <h2 className="font-display font-bold text-cream text-xl md:text-2xl mb-4">
-        {title}
-      </h2>
-
-      <div className="whitespace-pre-wrap text-cream/65 font-body leading-8">
-        {content}
-      </div>
-    </section>
-  );
-}
-
 
 export default function CourseJournalDetail() {
   const { slug } = useParams();
@@ -29,7 +10,6 @@ export default function CourseJournalDetail() {
   const [entry, setEntry] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-
 
   useEffect(() => {
     let active = true;
@@ -49,8 +29,7 @@ export default function CourseJournalDetail() {
           setError(
             err.status === 404
               ? "This journal lesson was not found."
-              : err.message ||
-                  "Could not load the journal lesson.",
+              : err.message || "Could not load the journal lesson.",
           );
         }
       } finally {
@@ -67,36 +46,13 @@ export default function CourseJournalDetail() {
     };
   }, [slug]);
 
-
-  const sections = useMemo(() => {
-    if (!entry) return [];
-
-    return [
-      ["Topics covered", entry.topics],
-      ["Grammar", entry.grammar],
-      ["Vocabulary notes", entry.vocabulary_notes],
-      ["Speaking practice", entry.speaking_practice],
-      ["Reading practice", entry.reading_practice],
-      ["Listening practice", entry.listening_practice],
-      ["Writing practice", entry.writing_practice],
-      ["Homework", entry.homework],
-      ["Reflection", entry.reflection],
-      ["Areas to improve", entry.improvement_notes],
-      ["Resources", entry.resources],
-    ];
-  }, [entry]);
-
-
   if (loading) {
     return (
       <div className="pt-16 min-h-screen bg-navy flex items-center justify-center">
-        <p className="text-cream/40 font-body">
-          Loading journal lesson...
-        </p>
+        <p className="text-cream/40 font-body">Loading journal lesson...</p>
       </div>
     );
   }
-
 
   if (error || !entry) {
     return (
@@ -108,9 +64,7 @@ export default function CourseJournalDetail() {
             Journal lesson unavailable
           </h1>
 
-          <p className="text-cream/45 font-body mt-3">
-            {error}
-          </p>
+          <p className="text-cream/45 font-body mt-3">{error}</p>
 
           <Link
             to="/course-journal"
@@ -122,7 +76,6 @@ export default function CourseJournalDetail() {
       </div>
     );
   }
-
 
   return (
     <div className="pt-16 min-h-screen bg-navy">
@@ -151,76 +104,78 @@ export default function CourseJournalDetail() {
             {entry.title}
           </h1>
 
+          {entry.excerpt && (
+            <p className="max-w-3xl text-cream/50 font-body leading-8 mt-5 text-lg">
+              {entry.excerpt}
+            </p>
+          )}
+
           {entry.updated_at && (
             <p className="text-cream/25 font-body text-sm mt-5">
-              Last updated{" "}
-              {new Date(entry.updated_at).toLocaleDateString()}
+              Last updated {new Date(entry.updated_at).toLocaleDateString()}
             </p>
           )}
         </div>
       </header>
 
       <main className="max-w-5xl mx-auto px-6 py-12">
-        <div className="space-y-6">
-          {sections.map(([title, content]) => (
-            <Section
-              key={title}
-              title={title}
-              content={content}
-            />
-          ))}
+        <section className="border border-gold-border rounded-3xl bg-navy-light p-5 md:p-8">
+          <article
+            className="journal-markdown"
+            dangerouslySetInnerHTML={{
+              __html: entry.rendered_html || "",
+            }}
+          />
+        </section>
 
-          {entry.vocab_items?.length > 0 && (
-            <section className="border border-gold-border rounded-2xl bg-navy-light p-5 md:p-7">
-              <h2 className="font-display font-bold text-cream text-xl md:text-2xl mb-5">
-                Vocabulary from this lesson
-              </h2>
+        {entry.vocab_items?.length > 0 && (
+          <section className="border border-gold-border rounded-2xl bg-navy-light p-5 md:p-7 mt-8">
+            <h2 className="font-display font-bold text-cream text-xl md:text-2xl mb-5">
+              Vocabulary from this lesson
+            </h2>
 
-              <div className="grid sm:grid-cols-2 gap-3">
-                {entry.vocab_items.map((vocab) => (
-                  <div
-                    key={vocab.id}
-                    className="border border-gold-border rounded-xl bg-navy p-4"
-                  >
-                    <div className="font-display font-bold text-cream text-lg">
-                      {vocab.article && (
-                        <span className="text-gold mr-1">
-                          {vocab.article}
-                        </span>
-                      )}
+            <div className="grid sm:grid-cols-2 gap-3">
+              {entry.vocab_items.map((vocab) => (
+                <div
+                  key={vocab.id}
+                  className="border border-gold-border rounded-xl bg-navy p-4"
+                >
+                  <div className="font-display font-bold text-cream text-lg">
+                    {vocab.article && (
+                      <span className="text-gold mr-1">{vocab.article}</span>
+                    )}
 
-                      {vocab.german_word}
-                    </div>
+                    {vocab.german_word}
+                  </div>
 
-                    <div className="text-cream/55 font-body mt-1">
-                      {vocab.english_word}
-                    </div>
+                  <div className="text-cream/55 font-body mt-1">
+                    {vocab.english_word}
+                  </div>
 
-                    <div className="flex flex-wrap gap-2 mt-3">
-                      {vocab.parts_of_speech && (
-                        <span className="text-xs text-gold/75 border border-gold-border rounded-full px-2 py-0.5">
-                          {vocab.parts_of_speech}
-                        </span>
-                      )}
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {vocab.parts_of_speech && (
+                      <span className="text-xs text-gold/75 border border-gold-border rounded-full px-2 py-0.5">
+                        {vocab.parts_of_speech}
+                      </span>
+                    )}
 
-                      {vocab.plural && (
-                        <span className="text-xs text-cream/40">
-                          Plural: {vocab.plural}
-                        </span>
-                      )}
-                    </div>
-
-                    {vocab.phrases && (
-                      <p className="text-cream/40 font-body text-sm mt-3">
-                        {vocab.phrases}
-                      </p>
+                    {vocab.plural && (
+                      <span className="text-xs text-cream/40">
+                        Plural: {vocab.plural}
+                      </span>
                     )}
                   </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
+
+                  {vocab.phrases && (
+                    <p className="text-cream/40 font-body text-sm mt-3">
+                      {vocab.phrases}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         <div className="mt-10">
           <Link
@@ -234,4 +189,3 @@ export default function CourseJournalDetail() {
     </div>
   );
 }
-

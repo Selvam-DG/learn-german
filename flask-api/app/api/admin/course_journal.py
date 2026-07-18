@@ -1,53 +1,64 @@
 import re
 import unicodedata
 from datetime import date, datetime
+from pathlib import Path
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 from flask_jwt_extended import jwt_required
 from sqlalchemy import extract, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from ...extensions import db
 from ...models import CourseJournalEntry, Vocab
+from app.utils.course_journal_markdown import (
+    calculate_content_hash,
+    create_excerpt,
+    create_markdown_document,
+    detect_practice_categories,
+    parse_markdown_document,
+    render_markdown,
+)
 
 
-course_journal_bp = Blueprint( "course_journal",  __name__,)
+course_journal_bp = Blueprint(
+    "course_journal",
+    __name__,
+)
 
 
-TEXT_FIELDS = {
-    "topics",
+MAX_MARKDOWN_BYTES = 1024 * 1024
+MAX_EXCERPT_LENGTH = 500
+MAX_SOURCE_FILENAME_LENGTH = 255
+SUPPORTED_FORMAT_VERSION = 1
+
+ALLOWED_PRACTICE_CATEGORIES = {
     "grammar",
-    "speaking_practice",
-    "reading_practice",
-    "listening_practice",
-    "writing_practice",
+    "speaking",
+    "reading",
+    "listening",
+    "writing",
     "homework",
-    "reflection",
-    "improvement_notes",
-    "vocabulary_notes",
-    "resources",
-    "admin_notes",
+    "vocabulary",
 }
 
 EDITABLE_FIELDS = {
     "lesson_date",
     "title",
+    "slug",
     "course_week",
-    "topics",
-    "grammar",
-    "speaking_practice",
-    "reading_practice",
-    "listening_practice",
-    "writing_practice",
-    "homework",
-    "reflection",
-    "improvement_notes",
-    "vocabulary_notes",
-    "resources",
+    "markdown_content",
+    "excerpt",
+    "practice_categories",
+    "source_filename",
     "admin_notes",
     "is_published",
     "vocab_ids",
 }
+
+
+# -------------------------------------------------------------------
+# General helpers
+# -------------------------------------------------------------------
 
 
 def parse_positive_integer(value, default, maximum=None):
@@ -75,6 +86,16 @@ def normalize_optional_text(value):
     value = value.strip()
 
     return value or None
+
+
+def normalize_markdown_content(value):
+    value = value.lstrip("\ufeff")
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
+
+    if not value.strip():
+        return ""
+
+    return value.strip() + "\n"
 
 
 def slugify(value):
@@ -105,27 +126,107 @@ def generate_unique_slug(title, lesson_date):
     )
 
     if not base_slug:
-        base_slug = f"course-lesson-{lesson_date.isoformat()}"
+        base_slug = (
+            f"course-lesson-{lesson_date.isoformat()}"
+        )
 
     slug = base_slug
     counter = 2
 
-    while CourseJournalEntry.query.filter_by(slug=slug).first():
+    while CourseJournalEntry.query.filter_by(
+        slug=slug,
+    ).first():
         slug = f"{base_slug}-{counter}"
         counter += 1
 
     return slug
 
 
+def extract_first_heading(markdown_content):
+    match = re.search(
+        r"^#\s+(.+?)\s*$",
+        markdown_content or "",
+        re.MULTILINE,
+    )
+
+    if not match:
+        return None
+
+    return match.group(1).strip() or None
+
+
+def extract_date_from_filename(filename):
+    match = re.match(
+        r"^(\d{4}-\d{2}-\d{2})(?:--|[-_])",
+        filename,
+    )
+
+    if not match:
+        return None
+
+    try:
+        return date.fromisoformat(match.group(1))
+    except ValueError:
+        return None
+
+
+def parse_date_value(value):
+    if isinstance(value, datetime):
+        return value.date()
+
+    if isinstance(value, date):
+        return value
+
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value.strip())
+        except ValueError:
+            return None
+
+    return None
+
+
+def validate_practice_categories(raw_categories):
+    if raw_categories is None:
+        return None, None
+
+    if not isinstance(raw_categories, list):
+        return None, (
+            "practice_categories must be a list or null."
+        )
+
+    normalized = []
+    invalid = []
+
+    for raw_category in raw_categories:
+        if not isinstance(raw_category, str):
+            invalid.append(str(raw_category))
+            continue
+
+        category = raw_category.strip().lower()
+
+        if category not in ALLOWED_PRACTICE_CATEGORIES:
+            invalid.append(raw_category)
+            continue
+
+        if category not in normalized:
+            normalized.append(category)
+
+    if invalid:
+        return None, (
+            "Unsupported practice categories: "
+            + ", ".join(invalid)
+        )
+
+    return normalized, None
+
+
 def resolve_vocab_ids(raw_vocab_ids):
     """
-    Convert vocab IDs into Vocab model objects.
+    Convert vocabulary IDs into Vocab model objects.
 
-    Returning an empty list intentionally removes all vocabulary
-    relationships.
-
-    Returning None means vocab_ids was not supplied and existing
-    relationships should remain unchanged.
+    An empty list intentionally removes every relationship. None means
+    vocab_ids was not supplied and existing relationships stay unchanged.
     """
     if raw_vocab_ids is None:
         return None, None
@@ -195,13 +296,87 @@ def resolve_vocab_ids(raw_vocab_ids):
             )
         }
 
-    # Preserve the order submitted by the frontend as far as possible.
     ordered_items = [
         vocab_by_id[vocab_id]
         for vocab_id in normalized_ids
     ]
 
     return ordered_items, None
+
+
+def resolve_imported_vocab_ids(raw_vocabulary):
+    """Resolve valid IDs from exported YAML without failing the import."""
+    if raw_vocabulary is None:
+        return [], []
+
+    if not isinstance(raw_vocabulary, list):
+        return [], [
+            {
+                "type": "invalid_vocabulary",
+                "message": (
+                    "The vocabulary front-matter value must be a list."
+                ),
+            }
+        ]
+
+    candidate_ids = []
+    warnings = []
+
+    for item in raw_vocabulary:
+        raw_id = item.get("id") if isinstance(item, dict) else item
+
+        if isinstance(raw_id, bool):
+            raw_id = None
+
+        try:
+            vocab_id = int(raw_id)
+        except (TypeError, ValueError):
+            warnings.append({
+                "type": "invalid_vocabulary_reference",
+                "value": item,
+                "message": (
+                    "A vocabulary reference did not contain a valid ID."
+                ),
+            })
+            continue
+
+        if vocab_id > 0 and vocab_id not in candidate_ids:
+            candidate_ids.append(vocab_id)
+
+    if not candidate_ids:
+        return [], warnings
+
+    existing_ids = {
+        vocab_id
+        for (vocab_id,) in (
+            db.session.query(Vocab.id)
+            .filter(Vocab.id.in_(candidate_ids))
+            .all()
+        )
+    }
+
+    valid_ids = [
+        vocab_id
+        for vocab_id in candidate_ids
+        if vocab_id in existing_ids
+    ]
+
+    missing_ids = [
+        vocab_id
+        for vocab_id in candidate_ids
+        if vocab_id not in existing_ids
+    ]
+
+    if missing_ids:
+        warnings.append({
+            "type": "unresolved_vocabulary",
+            "ids": missing_ids,
+            "message": (
+                "Some vocabulary IDs do not exist in this database."
+            ),
+        })
+
+    return valid_ids, warnings
 
 
 def validate_journal_payload(data, partial=False):
@@ -233,6 +408,25 @@ def validate_journal_payload(data, partial=False):
         else:
             values["title"] = title.strip()
 
+    if "slug" in data:
+        raw_slug = data.get("slug")
+
+        if raw_slug in (None, ""):
+            values["slug"] = None
+        elif not isinstance(raw_slug, str):
+            errors["slug"] = "Slug must be a string or null."
+        else:
+            normalized_slug = slugify(raw_slug)
+
+            if not normalized_slug:
+                errors["slug"] = "Slug is invalid."
+            elif len(normalized_slug) > 255:
+                errors["slug"] = (
+                    "Slug must not exceed 255 characters."
+                )
+            else:
+                values["slug"] = normalized_slug
+
     if not partial or "lesson_date" in data:
         raw_lesson_date = data.get("lesson_date")
 
@@ -241,14 +435,16 @@ def validate_journal_payload(data, partial=False):
                 "Lesson date is required in YYYY-MM-DD format."
             )
         else:
-            try:
-                values["lesson_date"] = date.fromisoformat(
-                    raw_lesson_date
-                )
-            except ValueError:
+            parsed_lesson_date = parse_date_value(
+                raw_lesson_date
+            )
+
+            if parsed_lesson_date is None:
                 errors["lesson_date"] = (
                     "Lesson date must use YYYY-MM-DD format."
                 )
+            else:
+                values["lesson_date"] = parsed_lesson_date
 
     if "course_week" in data:
         raw_course_week = data.get("course_week")
@@ -282,22 +478,95 @@ def validate_journal_payload(data, partial=False):
     elif not partial:
         values["is_published"] = False
 
-    for field in TEXT_FIELDS:
-        if field not in data:
-            continue
+    if "markdown_content" in data:
+        markdown_content = data.get("markdown_content")
 
-        field_value = data[field]
-
-        if field_value is not None and not isinstance(
-            field_value,
-            str,
-        ):
-            errors[field] = (
-                f"{field} must be a string or null."
+        if not isinstance(markdown_content, str):
+            errors["markdown_content"] = (
+                "markdown_content must be a string."
+            )
+        elif len(markdown_content.encode("utf-8")) > MAX_MARKDOWN_BYTES:
+            errors["markdown_content"] = (
+                "Markdown content must not exceed 1 MB."
             )
         else:
-            values[field] = normalize_optional_text(
-                field_value
+            values["markdown_content"] = (
+                normalize_markdown_content(markdown_content)
+            )
+    elif not partial:
+        values["markdown_content"] = ""
+
+    if "excerpt" in data:
+        excerpt = data.get("excerpt")
+
+        if excerpt is not None and not isinstance(excerpt, str):
+            errors["excerpt"] = (
+                "excerpt must be a string or null."
+            )
+        else:
+            normalized_excerpt = normalize_optional_text(excerpt)
+
+            if (
+                normalized_excerpt is not None
+                and len(normalized_excerpt) > MAX_EXCERPT_LENGTH
+            ):
+                errors["excerpt"] = (
+                    f"Excerpt must not exceed {MAX_EXCERPT_LENGTH} characters."
+                )
+            else:
+                values["excerpt"] = normalized_excerpt
+
+    if "practice_categories" in data:
+        categories, category_error = (
+            validate_practice_categories(
+                data.get("practice_categories")
+            )
+        )
+
+        if category_error:
+            errors["practice_categories"] = category_error
+        else:
+            values["practice_categories"] = categories
+
+    if "source_filename" in data:
+        source_filename = data.get("source_filename")
+
+        if source_filename in (None, ""):
+            values["source_filename"] = None
+        elif not isinstance(source_filename, str):
+            errors["source_filename"] = (
+                "source_filename must be a string or null."
+            )
+        else:
+            safe_filename = Path(source_filename).name
+
+            if len(safe_filename) > MAX_SOURCE_FILENAME_LENGTH:
+                errors["source_filename"] = (
+                    "source_filename is too long."
+                )
+            elif Path(safe_filename).suffix.lower() not in {
+                ".md",
+                ".markdown",
+            }:
+                errors["source_filename"] = (
+                    "source_filename must use .md or .markdown."
+                )
+            else:
+                values["source_filename"] = safe_filename
+
+    if "admin_notes" in data:
+        admin_notes = data.get("admin_notes")
+
+        if admin_notes is not None and not isinstance(
+            admin_notes,
+            str,
+        ):
+            errors["admin_notes"] = (
+                "admin_notes must be a string or null."
+            )
+        else:
+            values["admin_notes"] = normalize_optional_text(
+                admin_notes
             )
 
     vocab_items = None
@@ -314,13 +583,7 @@ def validate_journal_payload(data, partial=False):
 
 
 def apply_publication_status(entry, is_published):
-    """
-    Set the original publication date the first time an entry is made
-    public.
-
-    Making an entry private does not delete published_at. That preserves
-    the original publication history.
-    """
+    """Preserve the original first-publication timestamp."""
     if is_published and not entry.is_published:
         if entry.published_at is None:
             entry.published_at = datetime.utcnow()
@@ -339,12 +602,51 @@ def build_pagination_response(pagination):
     }
 
 
+def serialize_admin_summary(entry):
+    data = entry.to_public_dict(
+        include_content=False,
+        include_vocab=True,
+    )
+
+    data.update({
+        "is_published": entry.is_published,
+        "source_filename": entry.source_filename,
+        "created_at": (
+            entry.created_at.isoformat()
+            if entry.created_at
+            else None
+        ),
+    })
+
+    return data
+
+
+def validate_positive_filter(name):
+    raw_value = request.args.get(name)
+
+    if raw_value in (None, ""):
+        return None, None
+
+    try:
+        parsed_value = int(raw_value)
+    except (TypeError, ValueError):
+        return None, f"{name} must be a positive integer."
+
+    if parsed_value < 1:
+        return None, f"{name} must be a positive integer."
+
+    return parsed_value, None
+
+
 # -------------------------------------------------------------------
 # Public endpoints
 # -------------------------------------------------------------------
 
 
-@course_journal_bp.route("/course-journal", methods=["GET"],)
+@course_journal_bp.route(
+    "/course-journal",
+    methods=["GET"],
+)
 def get_public_course_journal():
     page = parse_positive_integer(
         request.args.get("page"),
@@ -369,24 +671,10 @@ def get_public_course_journal():
         query = query.filter(
             or_(
                 CourseJournalEntry.title.ilike(search_pattern),
-                CourseJournalEntry.topics.ilike(search_pattern),
-                CourseJournalEntry.grammar.ilike(search_pattern),
-                CourseJournalEntry.vocabulary_notes.ilike(
+                CourseJournalEntry.excerpt.ilike(search_pattern),
+                CourseJournalEntry.markdown_content.ilike(
                     search_pattern
                 ),
-                CourseJournalEntry.speaking_practice.ilike(
-                    search_pattern
-                ),
-                CourseJournalEntry.reading_practice.ilike(
-                    search_pattern
-                ),
-                CourseJournalEntry.listening_practice.ilike(
-                    search_pattern
-                ),
-                CourseJournalEntry.writing_practice.ilike(
-                    search_pattern
-                ),
-                CourseJournalEntry.homework.ilike(search_pattern),
             )
         )
 
@@ -415,12 +703,16 @@ def get_public_course_journal():
             ) == month
         )
 
-    course_week = request.args.get(
-        "course_week",
-        type=int,
+    course_week, course_week_error = (
+        validate_positive_filter("course_week")
     )
 
-    if course_week:
+    if course_week_error:
+        return jsonify({
+            "error": course_week_error,
+        }), 400
+
+    if course_week is not None:
         query = query.filter(
             CourseJournalEntry.course_week == course_week
         )
@@ -438,9 +730,9 @@ def get_public_course_journal():
 
     return jsonify({
         "items": [
-            entry.to_dict(
+            entry.to_public_dict(
+                include_content=False,
                 include_vocab=True,
-                admin=False,
             )
             for entry in pagination.items
         ],
@@ -450,33 +742,38 @@ def get_public_course_journal():
     }), 200
 
 
-@course_journal_bp.route("/course-journal/<string:slug>", methods=["GET"],)
+@course_journal_bp.route(
+    "/course-journal/<string:slug>",
+    methods=["GET"],
+)
 def get_public_course_journal_entry(slug):
     entry = CourseJournalEntry.query.filter_by(
         slug=slug,
         is_published=True,
     ).first()
 
-    # Private and nonexistent entries return the same response.
     if entry is None:
         return jsonify({
             "error": "Journal entry not found."
         }), 404
 
     return jsonify(
-        entry.to_dict(
+        entry.to_public_dict(
+            include_content=True,
             include_vocab=True,
-            admin=False,
         )
     ), 200
 
 
 # -------------------------------------------------------------------
-# Protected admin endpoints
+# Protected admin read endpoints
 # -------------------------------------------------------------------
 
 
-@course_journal_bp.route("/admin/course-journal",methods=["GET"],)
+@course_journal_bp.route(
+    "/admin/course-journal",
+    methods=["GET"],
+)
 @jwt_required()
 def get_admin_course_journal():
     page = parse_positive_integer(
@@ -500,25 +797,14 @@ def get_admin_course_journal():
         query = query.filter(
             or_(
                 CourseJournalEntry.title.ilike(search_pattern),
-                CourseJournalEntry.topics.ilike(search_pattern),
-                CourseJournalEntry.grammar.ilike(search_pattern),
-                CourseJournalEntry.vocabulary_notes.ilike(
+                CourseJournalEntry.excerpt.ilike(search_pattern),
+                CourseJournalEntry.markdown_content.ilike(
                     search_pattern
                 ),
-                CourseJournalEntry.speaking_practice.ilike(
-                    search_pattern
-                ),
-                CourseJournalEntry.reading_practice.ilike(
-                    search_pattern
-                ),
-                CourseJournalEntry.listening_practice.ilike(
-                    search_pattern
-                ),
-                CourseJournalEntry.writing_practice.ilike(
-                    search_pattern
-                ),
-                CourseJournalEntry.homework.ilike(search_pattern),
                 CourseJournalEntry.admin_notes.ilike(
+                    search_pattern
+                ),
+                CourseJournalEntry.source_filename.ilike(
                     search_pattern
                 ),
             )
@@ -544,14 +830,43 @@ def get_admin_course_journal():
             )
         }), 400
 
-    course_week = request.args.get(
-        "course_week",
-        type=int,
+    course_week, course_week_error = (
+        validate_positive_filter("course_week")
     )
 
-    if course_week:
+    if course_week_error:
+        return jsonify({
+            "error": course_week_error,
+        }), 400
+
+    if course_week is not None:
         query = query.filter(
             CourseJournalEntry.course_week == course_week
+        )
+
+    year = request.args.get("year", type=int)
+
+    if year:
+        query = query.filter(
+            extract(
+                "year",
+                CourseJournalEntry.lesson_date,
+            ) == year
+        )
+
+    month = request.args.get("month", type=int)
+
+    if month:
+        if month < 1 or month > 12:
+            return jsonify({
+                "error": "Month must be between 1 and 12."
+            }), 400
+
+        query = query.filter(
+            extract(
+                "month",
+                CourseJournalEntry.lesson_date,
+            ) == month
         )
 
     sort = request.args.get(
@@ -600,10 +915,7 @@ def get_admin_course_journal():
 
     return jsonify({
         "items": [
-            entry.to_dict(
-                include_vocab=True,
-                admin=True,
-            )
+            serialize_admin_summary(entry)
             for entry in pagination.items
         ],
         "counts": {
@@ -617,7 +929,10 @@ def get_admin_course_journal():
     }), 200
 
 
-@course_journal_bp.route("/admin/course-journal/<int:entry_id>", methods=["GET"],)
+@course_journal_bp.route(
+    "/admin/course-journal/<int:entry_id>",
+    methods=["GET"],
+)
 @jwt_required()
 def get_admin_course_journal_entry(entry_id):
     entry = db.session.get(
@@ -630,15 +945,373 @@ def get_admin_course_journal_entry(entry_id):
             "error": "Journal entry not found."
         }), 404
 
-    return jsonify(
-        entry.to_dict(
-            include_vocab=True,
-            admin=True,
+    return jsonify(entry.to_admin_dict()), 200
+
+
+# -------------------------------------------------------------------
+# Markdown preview, import, and export
+# -------------------------------------------------------------------
+
+
+@course_journal_bp.route(
+    "/admin/course-journal/preview",
+    methods=["POST"],
+)
+@jwt_required()
+def preview_course_journal_markdown():
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "error": "A JSON request body is required."
+        }), 400
+
+    markdown_content = data.get("markdown_content", "")
+
+    if not isinstance(markdown_content, str):
+        return jsonify({
+            "error": (
+                "markdown_content must be a string."
+            )
+        }), 422
+
+    if len(markdown_content.encode("utf-8")) > MAX_MARKDOWN_BYTES:
+        return jsonify({
+            "error": "Markdown content must not exceed 1 MB."
+        }), 413
+
+    markdown_content = normalize_markdown_content(
+        markdown_content
+    )
+
+    return jsonify({
+        "rendered_html": render_markdown(
+            markdown_content
+        ),
+        "excerpt": create_excerpt(
+            markdown_content
+        ),
+        "detected_categories": (
+            detect_practice_categories(
+                markdown_content
+            )
+        ),
+        "content_hash": calculate_content_hash(
+            markdown_content
+        ),
+        "warnings": [],
+    }), 200
+
+
+@course_journal_bp.route(
+    "/admin/course-journal/import",
+    methods=["POST"],
+)
+@jwt_required()
+def import_course_journal_markdown():
+    uploaded_file = request.files.get("file")
+
+    if uploaded_file is None:
+        return jsonify({
+            "error": "A Markdown file is required."
+        }), 400
+
+    filename = Path(
+        uploaded_file.filename or ""
+    ).name
+
+    suffix = Path(filename).suffix.lower()
+
+    if suffix not in {".md", ".markdown"}:
+        return jsonify({
+            "error": (
+                "Only .md and .markdown files are supported."
+            )
+        }), 400
+
+    raw_content = uploaded_file.read()
+
+    if len(raw_content) > MAX_MARKDOWN_BYTES:
+        return jsonify({
+            "error": "The Markdown file must not exceed 1 MB."
+        }), 413
+
+    try:
+        file_content = raw_content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return jsonify({
+            "error": "The file must use UTF-8 encoding."
+        }), 400
+
+    try:
+        parsed = parse_markdown_document(file_content)
+    except Exception:
+        return jsonify({
+            "error": (
+                "The Markdown file or YAML front matter is invalid."
+            )
+        }), 422
+
+    metadata = parsed.get("metadata") or {}
+    markdown_content = normalize_markdown_content(
+        parsed.get("markdown_content") or ""
+    )
+    warnings = []
+
+    raw_format_version = metadata.get("format_version")
+
+    if raw_format_version is None:
+        warnings.append({
+            "type": "missing_format_version",
+            "message": (
+                "No format_version was provided. The file was parsed "
+                "as version 1."
+            ),
+        })
+    else:
+        try:
+            format_version = int(raw_format_version)
+        except (TypeError, ValueError):
+            return jsonify({
+                "error": "format_version must be an integer."
+            }), 422
+
+        if format_version != SUPPORTED_FORMAT_VERSION:
+            return jsonify({
+                "error": (
+                    "Unsupported Markdown format version."
+                ),
+                "supported_format_version": (
+                    SUPPORTED_FORMAT_VERSION
+                ),
+            }), 422
+
+    title = metadata.get("title")
+
+    if not isinstance(title, str) or not title.strip():
+        title = extract_first_heading(markdown_content)
+
+    if not title:
+        title = Path(filename).stem.replace("--", " ").replace(
+            "-",
+            " ",
+        ).strip()
+
+    if not title:
+        title = "Untitled lesson"
+
+    title = title[:200].strip()
+
+    lesson_date = parse_date_value(
+        metadata.get("lesson_date")
+    )
+
+    if lesson_date is None:
+        lesson_date = extract_date_from_filename(filename)
+
+    if lesson_date is None:
+        warnings.append({
+            "type": "missing_lesson_date",
+            "message": (
+                "No valid lesson_date was found. Select a date "
+                "before saving."
+            ),
+        })
+
+    raw_course_week = metadata.get("course_week")
+    course_week = None
+
+    if raw_course_week not in (None, ""):
+        try:
+            course_week = int(raw_course_week)
+
+            if course_week < 1:
+                raise ValueError
+        except (TypeError, ValueError):
+            warnings.append({
+                "type": "invalid_course_week",
+                "message": (
+                    "The imported course_week was ignored because "
+                    "it was not a positive integer."
+                ),
+            })
+            course_week = None
+
+    raw_categories = metadata.get(
+        "practice_categories"
+    )
+    categories, category_error = (
+        validate_practice_categories(raw_categories)
+    )
+
+    if category_error:
+        warnings.append({
+            "type": "invalid_practice_categories",
+            "message": category_error,
+        })
+        categories = None
+
+    if categories is None:
+        categories = detect_practice_categories(
+            markdown_content
         )
-    ), 200
+
+    excerpt = metadata.get("excerpt")
+
+    if not isinstance(excerpt, str) or not excerpt.strip():
+        excerpt = create_excerpt(markdown_content)
+    else:
+        excerpt = excerpt.strip()[:MAX_EXCERPT_LENGTH]
+
+    raw_slug = metadata.get("slug")
+    imported_slug = (
+        slugify(raw_slug)
+        if isinstance(raw_slug, str)
+        else ""
+    )
+
+    if not imported_slug:
+        slug_source = title
+
+        if lesson_date:
+            slug_source = (
+                f"{title}-{lesson_date.isoformat()}"
+            )
+
+        imported_slug = slugify(slug_source)
+
+    vocab_ids, vocab_warnings = (
+        resolve_imported_vocab_ids(
+            metadata.get("vocabulary")
+        )
+    )
+    warnings.extend(vocab_warnings)
+
+    imported_status = str(
+        metadata.get("status") or ""
+    ).strip().lower()
+
+    if imported_status == "published":
+        warnings.append({
+            "type": "publication_reset",
+            "message": (
+                "Imported lessons are loaded as private and must be "
+                "published explicitly."
+            ),
+        })
+
+    return jsonify({
+        "parsed": {
+            "title": title,
+            "slug": imported_slug,
+            "lesson_date": (
+                lesson_date.isoformat()
+                if lesson_date
+                else None
+            ),
+            "course_week": course_week,
+            "excerpt": excerpt,
+            "practice_categories": categories,
+            "markdown_content": markdown_content,
+            "rendered_html": render_markdown(
+                markdown_content
+            ),
+            "source_filename": filename,
+            "vocab_ids": vocab_ids,
+            "is_published": False,
+        },
+        "warnings": warnings,
+    }), 200
 
 
-@course_journal_bp.route("/admin/course-journal", methods=["POST"],)
+@course_journal_bp.route(
+    "/admin/course-journal/<int:entry_id>/export",
+    methods=["GET"],
+)
+@jwt_required()
+def export_course_journal_markdown(entry_id):
+    entry = db.session.get(
+        CourseJournalEntry,
+        entry_id,
+    )
+
+    if entry is None:
+        return jsonify({
+            "error": "Journal entry not found."
+        }), 404
+
+    metadata = {
+        "format_version": SUPPORTED_FORMAT_VERSION,
+        "title": entry.title,
+        "slug": entry.slug,
+        "lesson_date": entry.lesson_date.isoformat(),
+        "course_week": entry.course_week,
+        "status": (
+            "published"
+            if entry.is_published
+            else "private"
+        ),
+        "excerpt": entry.excerpt,
+        "practice_categories": (
+            entry.practice_categories or []
+        ),
+        "vocabulary": [
+            {
+                "id": vocab.id,
+                "german_word": vocab.german_word,
+                "english_word": vocab.english_word,
+                "article": (
+                    vocab.article.value
+                    if vocab.article
+                    else None
+                ),
+                "parts_of_speech": (
+                    vocab.parts_of_speech.value
+                    if vocab.parts_of_speech
+                    else None
+                ),
+            }
+            for vocab in entry.vocab_items
+        ],
+    }
+
+    metadata = {
+        key: value
+        for key, value in metadata.items()
+        if value is not None
+    }
+
+    markdown_file = create_markdown_document(
+        metadata,
+        entry.markdown_content or "",
+    )
+
+    filename = (
+        f"{entry.lesson_date.isoformat()}"
+        f"--{entry.slug}.md"
+    )
+
+    return Response(
+        markdown_file,
+        status=200,
+        content_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{filename}"'
+            ),
+        },
+    )
+
+
+# -------------------------------------------------------------------
+# Protected admin write endpoints
+# -------------------------------------------------------------------
+
+
+@course_journal_bp.route(
+    "/admin/course-journal",
+    methods=["POST"],
+)
 @jwt_required()
 def create_course_journal_entry():
     data = request.get_json(silent=True)
@@ -659,24 +1332,56 @@ def create_course_journal_entry():
             "fields": errors,
         }), 422
 
+    markdown_content = values.get(
+        "markdown_content",
+        "",
+    )
+
+    if (
+        values.get("is_published", False)
+        and not markdown_content.strip()
+    ):
+        return jsonify({
+            "error": "Validation failed.",
+            "fields": {
+                "markdown_content": (
+                    "A published lesson must contain Markdown content."
+                )
+            },
+        }), 422
+
     entry = CourseJournalEntry(
         lesson_date=values["lesson_date"],
         title=values["title"],
-        slug=generate_unique_slug(
-            values["title"],
-            values["lesson_date"],
+        slug=(
+            values.get("slug")
+            or generate_unique_slug(
+                values["title"],
+                values["lesson_date"],
+            )
         ),
+        course_week=values.get("course_week"),
+        markdown_content=markdown_content,
+        excerpt=values.get("excerpt"),
+        practice_categories=values.get(
+            "practice_categories"
+        ),
+        source_filename=values.get(
+            "source_filename"
+        ),
+        admin_notes=values.get("admin_notes"),
     )
 
-    for field, value in values.items():
-        if field in {
-            "lesson_date",
-            "title",
-            "is_published",
-        }:
-            continue
-
-        setattr(entry, field, value)
+    entry.refresh_markdown_metadata(
+        regenerate_excerpt=(
+            "excerpt" not in values
+            or values.get("excerpt") is None
+        ),
+        regenerate_categories=(
+            "practice_categories" not in values
+            or values.get("practice_categories") is None
+        ),
+    )
 
     apply_publication_status(
         entry,
@@ -706,15 +1411,13 @@ def create_course_journal_entry():
             "error": "The journal entry could not be created."
         }), 500
 
-    return jsonify(
-        entry.to_dict(
-            include_vocab=True,
-            admin=True,
-        )
-    ), 201
+    return jsonify(entry.to_admin_dict()), 201
 
 
-@course_journal_bp.route( "/admin/course-journal/<int:entry_id>",  methods=["PUT", "PATCH"],)
+@course_journal_bp.route(
+    "/admin/course-journal/<int:entry_id>",
+    methods=["PUT", "PATCH"],
+)
 @jwt_required()
 def update_course_journal_entry(entry_id):
     entry = db.session.get(
@@ -750,17 +1453,79 @@ def update_course_journal_entry(entry_id):
             "error": "No editable fields were supplied."
         }), 400
 
-    for field, value in values.items():
-        if field == "is_published":
-            apply_publication_status(entry, value)
-        else:
-            setattr(entry, field, value)
+    next_markdown_content = values.get(
+        "markdown_content",
+        entry.markdown_content or "",
+    )
+    next_is_published = values.get(
+        "is_published",
+        entry.is_published,
+    )
+
+    if next_is_published and not next_markdown_content.strip():
+        return jsonify({
+            "error": "Validation failed.",
+            "fields": {
+                "markdown_content": (
+                    "A published lesson must contain Markdown content."
+                )
+            },
+        }), 422
+
+    markdown_changed = "markdown_content" in values
+
+    for field in {
+        "lesson_date",
+        "title",
+        "slug",
+        "course_week",
+        "markdown_content",
+        "excerpt",
+        "practice_categories",
+        "source_filename",
+        "admin_notes",
+    }:
+        if field in values:
+            setattr(entry, field, values[field])
+
+    if "is_published" in values:
+        apply_publication_status(
+            entry,
+            values["is_published"],
+        )
 
     if "vocab_ids" in data:
         entry.vocab_items = vocab_items
 
-    # The slug intentionally remains unchanged when the title or date
-    # changes. This prevents already-published links from breaking.
+    if (
+        markdown_changed
+        or "excerpt" in values
+        or "practice_categories" in values
+    ):
+        entry.refresh_markdown_metadata(
+            regenerate_excerpt=(
+                (
+                    markdown_changed
+                    and "excerpt" not in values
+                )
+                or (
+                    "excerpt" in values
+                    and values.get("excerpt") is None
+                )
+            ),
+            regenerate_categories=(
+                (
+                    markdown_changed
+                    and "practice_categories" not in values
+                )
+                or (
+                    "practice_categories" in values
+                    and values.get(
+                        "practice_categories"
+                    ) is None
+                )
+            ),
+        )
 
     try:
         db.session.commit()
@@ -770,7 +1535,7 @@ def update_course_journal_entry(entry_id):
 
         return jsonify({
             "error": (
-                "The update conflicts with an existing entry."
+                "The update conflicts with an existing slug or record."
             )
         }), 409
 
@@ -781,15 +1546,13 @@ def update_course_journal_entry(entry_id):
             "error": "The journal entry could not be updated."
         }), 500
 
-    return jsonify(
-        entry.to_dict(
-            include_vocab=True,
-            admin=True,
-        )
-    ), 200
+    return jsonify(entry.to_admin_dict()), 200
 
 
-@course_journal_bp.route( "/admin/course-journal/<int:entry_id>", methods=["DELETE"],)
+@course_journal_bp.route(
+    "/admin/course-journal/<int:entry_id>",
+    methods=["DELETE"],
+)
 @jwt_required()
 def delete_course_journal_entry(entry_id):
     entry = db.session.get(
@@ -816,4 +1579,3 @@ def delete_course_journal_entry(entry_id):
     return jsonify({
         "message": "Journal entry deleted successfully."
     }), 200
-
