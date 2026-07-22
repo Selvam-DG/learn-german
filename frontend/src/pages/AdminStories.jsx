@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   adminCreate,
   adminListStories,
@@ -26,6 +26,18 @@ const makeBlankStory = () => ({
   difficulty: "easy",
   vocab_ids: [],
 });
+
+function createStorySnapshot(story) {
+  return JSON.stringify({
+    story_number: story.story_number || "",
+    title: story.title || "",
+    story_date: story.story_date || "",
+    content: story.content || "",
+    important_points_text: story.important_points_text || "",
+    difficulty: story.difficulty || "easy",
+    vocab_ids: [...(story.vocab_ids || [])].sort((a, b) => a - b),
+  });
+}
 
 const VOCAB_BLANK = {
   german_word: "",
@@ -55,6 +67,11 @@ const actionBtn = `text-xs font-body border px-3 py-1.5 rounded-lg transition-al
 export default function AdminStories() {
   const navigate = useNavigate();
 
+  const savedSnapshotRef = useRef(
+    createStorySnapshot(makeBlankStory()),
+  );
+  const allowNavigationRef = useRef(false);
+
   const [stories, setStories] = useState([]);
   const [vocab, setVocab] = useState([]);
 
@@ -71,6 +88,24 @@ export default function AdminStories() {
 
   const [showNewVocabForm, setShowNewVocabForm] = useState(false);
   const [newVocab, setNewVocab] = useState(VOCAB_BLANK);
+
+  const hasStoryContent = Boolean(
+    form.title.trim() ||
+    form.content.trim() ||
+    form.important_points_text.trim() ||
+    form.story_number ||
+    form.vocab_ids.length > 0,
+  );
+
+  const hasLoadedStory =
+    editingId !== null && hasStoryContent;
+
+  const hasUnsavedChanges =
+    hasLoadedStory ||
+    (
+      hasStoryContent &&
+      createStorySnapshot(form) !== savedSnapshotRef.current
+    );
 
   async function load() {
     setLoading(true);
@@ -106,6 +141,104 @@ export default function AdminStories() {
 
     load();
   }, []);
+
+  useEffect(() => {
+    function handleBeforeUnload(event) {
+      if (
+        !hasUnsavedChanges ||
+        allowNavigationRef.current
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener(
+      "beforeunload",
+      handleBeforeUnload,
+    );
+
+    return () => {
+      window.removeEventListener(
+        "beforeunload",
+        handleBeforeUnload,
+      );
+    };
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    function handleDocumentClick(event) {
+      if (
+        !hasUnsavedChanges ||
+        allowNavigationRef.current ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+
+      const link = event.target.closest("a[href]");
+
+      if (!link) {
+        return;
+      }
+
+      const href = link.getAttribute("href");
+
+      if (
+        !href ||
+        href.startsWith("#") ||
+        href.startsWith("mailto:") ||
+        href.startsWith("tel:")
+      ) {
+        return;
+      }
+
+      const destination = new URL(
+        link.href,
+        window.location.href,
+      );
+
+      const current = new URL(
+        window.location.href,
+      );
+
+      if (
+        destination.pathname === current.pathname &&
+        destination.search === current.search &&
+        destination.hash === current.hash
+      ) {
+        return;
+      }
+
+      const confirmed = window.confirm(
+        "You have unsaved story changes. Leave this page without saving?",
+      );
+
+      if (!confirmed) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
+      allowNavigationRef.current = true;
+    }
+
+    document.addEventListener(
+      "click",
+      handleDocumentClick,
+      true,
+    );
+
+    return () => {
+      document.removeEventListener(
+        "click",
+        handleDocumentClick,
+        true,
+      );
+    };
+  }, [hasUnsavedChanges]);
 
   useEffect(() => {
     const term = vocabSearch.trim();
@@ -160,6 +293,39 @@ export default function AdminStories() {
   function clearMessages() {
     setErr("");
     setSuccess("");
+  }
+
+  function confirmDiscardChanges() {
+    if (!hasUnsavedChanges) {
+      return true;
+    }
+
+    return window.confirm(
+      "You have unsaved story changes. Discard them and continue?",
+    );
+  }
+
+  function navigateSafely(pathname) {
+    if (!confirmDiscardChanges()) {
+      return;
+    }
+
+    allowNavigationRef.current = true;
+    navigate(pathname);
+  }
+
+  function resetStoryForm() {
+    const blankStory = makeBlankStory();
+
+    setForm(blankStory);
+    savedSnapshotRef.current =
+      createStorySnapshot(blankStory);
+
+    setEditingId(null);
+    setVocabSearch("");
+    setVocabResults([]);
+    setShowNewVocabForm(false);
+    setNewVocab(VOCAB_BLANK);
   }
 
   function toggleVocab(id) {
@@ -231,11 +397,10 @@ export default function AdminStories() {
         setSuccess("Story created successfully.");
       }
 
-      setForm(makeBlankStory());
-      setEditingId(null);
-      setVocabSearch("");
-      setVocabResults([]);
-      setShowNewVocabForm(false);
+      allowNavigationRef.current = true;
+      resetStoryForm();
+      allowNavigationRef.current = false;
+
       await load();
     } catch (e) {
       setErr(e.message || "Save failed.");
@@ -243,41 +408,61 @@ export default function AdminStories() {
   }
 
   function startEdit(story) {
-    clearMessages();
-    setEditingId(story.id);
+    if (
+      editingId !== story.id &&
+      !confirmDiscardChanges()
+    ) {
+      return;
+    }
 
-    const storyVocabItems = story.vocab_items || [];
+    clearMessages();
+
+    const storyVocabItems =
+      story.vocab_items || [];
 
     setVocab((current) => {
-        const merged = [...current];
+      const merged = [...current];
 
-        storyVocabItems.forEach((item) => {
-        if (!merged.some((x) => x.id === item.id)) {
-            merged.push(item);
+      storyVocabItems.forEach((item) => {
+        if (!merged.some((value) => value.id === item.id)) {
+          merged.push(item);
         }
-        });
+      });
 
-        return merged;
+      return merged;
     });
 
-    setForm({
-        story_number: story.story_number || "",
-        title: story.title || "",
-        story_date: story.story_date || todayDate(),
-        content: story.content || "",
-        difficulty: story.difficulty || "easy",
-        important_points_text: Array.isArray(story.important_points)
+    const nextForm = {
+      story_number: story.story_number || "",
+      title: story.title || "",
+      story_date: story.story_date || todayDate(),
+      content: story.content || "",
+      difficulty: story.difficulty || "easy",
+      important_points_text: Array.isArray(
+        story.important_points,
+      )
         ? story.important_points.join("\n")
         : "",
-        vocab_ids: storyVocabItems.map((v) => v.id),
-    });
+      vocab_ids: storyVocabItems.map(
+        (item) => item.id,
+      ),
+    };
+
+    setEditingId(story.id);
+    setForm(nextForm);
+
+    savedSnapshotRef.current =
+      createStorySnapshot(nextForm);
 
     setVocabSearch("");
     setVocabResults([]);
     setShowNewVocabForm(false);
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  }
 
   async function removeStory(id) {
     const ok = window.confirm("Delete this story?");
@@ -291,7 +476,9 @@ export default function AdminStories() {
       await load();
 
       if (editingId === id) {
-        cancelEdit();
+        allowNavigationRef.current = true;
+        resetStoryForm();
+        allowNavigationRef.current = false;
       }
     } catch {
       setErr("Delete failed.");
@@ -299,13 +486,12 @@ export default function AdminStories() {
   }
 
   function cancelEdit() {
+    if (!confirmDiscardChanges()) {
+      return;
+    }
+
     clearMessages();
-    setEditingId(null);
-    setForm(makeBlankStory());
-    setVocabSearch("");
-    setVocabResults([]);
-    setShowNewVocabForm(false);
-    setNewVocab(VOCAB_BLANK);
+    resetStoryForm();
   }
 
   async function createAndAttachVocab() {
@@ -370,7 +556,7 @@ export default function AdminStories() {
           <div className="ml-auto flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={() => navigate("/admin")}
+              onClick={() => navigateSafely("/admin")}
               className={secondaryBtn}
             >
               ← Back to Dashboard
@@ -408,6 +594,12 @@ export default function AdminStories() {
               <p className="text-cream-muted font-body text-base mt-1">
                 Use a larger story box for comfortable writing and typing practice.
               </p>
+
+              {hasUnsavedChanges && (
+                <span className="mt-3 inline-flex rounded-full border border-gold-border bg-gold/10 px-3 py-1 font-body text-xs font-semibold text-gold">
+                  Unsaved changes
+                </span>
+              )}
             </div>
 
             <button type="submit" className={`${primaryBtn} ml-auto`}>
