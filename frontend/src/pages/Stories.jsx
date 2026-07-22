@@ -1,35 +1,63 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { listStories, storyDetail } from "../api";
 
 export default function Stories() {
   const [stories, setStories] = useState([]);
   const [selected, setSelected] = useState(null);
   const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [storyLoading, setStoryLoading] = useState(false);
+
+  const [viewMode, setViewMode] = useState("read");
   const [typed, setTyped] = useState("");
   const [seconds, setSeconds] = useState(600);
   const [running, setRunning] = useState(false);
 
   async function loadStories() {
+    setLoading(true);
+    setErr("");
+
     try {
       const data = await listStories();
-      setStories(data);
-    } catch {
-      setErr("Could not load stories.");
+      setStories(Array.isArray(data) ? data : data.items || []);
+    } catch (error) {
+      setErr(error.message || "Could not load stories.");
+      setStories([]);
+    } finally {
+      setLoading(false);
     }
   }
 
   async function openStory(id) {
     setErr("");
+    setStoryLoading(true);
     setTyped("");
     setSeconds(600);
     setRunning(false);
+    setViewMode("read");
 
     try {
       const data = await storyDetail(id);
-      setSelected(data);
-    } catch {
-      setErr("Could not load story.");
+      setSelected(data.story || data);
+    } catch (error) {
+      setErr(error.message || "Could not load story.");
+    } finally {
+      setStoryLoading(false);
     }
+  }
+
+  function closeStory() {
+    setSelected(null);
+    setTyped("");
+    setSeconds(600);
+    setRunning(false);
+    setViewMode("read");
+  }
+
+  function resetPractice() {
+    setTyped("");
+    setSeconds(600);
+    setRunning(false);
   }
 
   useEffect(() => {
@@ -37,19 +65,22 @@ export default function Stories() {
   }, []);
 
   useEffect(() => {
-    if (!running) return;
+    if (!running) {
+      return undefined;
+    }
 
-    const timer = setInterval(() => {
-      setSeconds((s) => {
-        if (s <= 1) {
+    const timer = window.setInterval(() => {
+      setSeconds((current) => {
+        if (current <= 1) {
           setRunning(false);
           return 0;
         }
-        return s - 1;
+
+        return current - 1;
       });
     }, 1000);
 
-    return () => clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, [running]);
 
   const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
@@ -57,193 +88,370 @@ export default function Stories() {
 
   const original = selected?.content || "";
   const typedChars = typed.length;
-  const correctChars = typed
-    .split("")
-    .filter((char, i) => char === original[i]).length;
+
+  const correctChars = useMemo(() => {
+    return typed
+      .split("")
+      .filter((char, index) => char === original[index])
+      .length;
+  }, [typed, original]);
 
   const accuracy =
-    typedChars > 0 ? Math.round((correctChars / typedChars) * 100) : 0;
+    typedChars > 0
+      ? Math.round((correctChars / typedChars) * 100)
+      : 0;
 
   return (
-    <div className="pt-16 min-h-screen bg-navy">
-      <div className="max-w-6xl mx-auto px-6 py-10">
-        <div className="flex flex-wrap items-center gap-4 mb-8">
+    <div className="min-h-screen bg-navy pt-16 text-cream">
+      <div className="mx-auto max-w-6xl px-6 py-10">
+        <div className="mb-8 flex flex-wrap items-center gap-4">
           <div>
-            <h1 className="font-display font-bold text-cream text-3xl">
+            <p className="mb-2 font-body text-xs font-semibold uppercase tracking-[0.2em] text-gold">
+              German Reading Practice
+            </p>
+
+            <h1 className="font-display text-3xl font-bold text-cream md:text-4xl">
               Daily Stories
             </h1>
-            <p className="text-cream/40 font-body mt-2">
-              Read and type German stories for 10 minutes to improve vocabulary and typing.
+
+            <p className="mt-2 max-w-2xl font-body text-base leading-7 text-cream-muted">
+              Read German stories at your own pace. On larger screens, you can
+              also open typing practice and train for ten minutes.
             </p>
           </div>
 
           {selected && (
             <button
-              onClick={() => setSelected(null)}
-              className="ml-auto border border-gold-border text-cream/70 px-4 py-2 rounded-lg hover:border-gold/50"
+              type="button"
+              onClick={closeStory}
+              className="btn-outline ml-auto"
             >
-              Back to stories
+              ← Back to stories
             </button>
           )}
         </div>
 
         {err && (
-          <p className="text-red-400 text-sm font-body bg-red-500/10 border border-red-400/20 rounded-lg px-3 py-2 mb-4">
+          <p
+            className="
+              mb-5 rounded-xl
+              border border-[var(--theme-danger-border)]
+              bg-[var(--theme-danger-bg)]
+              px-4 py-3
+              font-body text-sm
+              text-[var(--theme-danger-text)]
+            "
+          >
             {err}
           </p>
         )}
 
-        {!selected && (
-          <div className="grid md:grid-cols-2 gap-4">
-            {stories.map((story, index) => (
-              <button
-                key={story.id}
-                onClick={() => openStory(story.id)}
-                className="text-left border border-gold-border rounded-xl p-5 bg-navy-light hover:border-gold/40 transition-colors"
-              >
-                <div className="text-gold font-body text-xs uppercase tracking-[0.18em] mb-2">
-                  Story {story.story_number || index + 1}
-                </div>
+        {loading && (
+          <div className="py-16 text-center font-body text-cream-muted">
+            Loading stories...
+          </div>
+        )}
 
-                <h2 className="font-display font-bold text-cream text-xl mb-2">
-                  {story.title}
-                </h2>
+        {!loading && !selected && (
+          <>
+            {stories.length > 0 ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                {stories.map((story, index) => (
+                  <button
+                    key={story.id}
+                    type="button"
+                    onClick={() => openStory(story.id)}
+                    className="
+                      theme-card-shadow
+                      rounded-2xl border
+                      border-gold-border
+                      bg-navy-light p-5
+                      text-left
+                      transition-all duration-200
+                      hover:-translate-y-0.5
+                      hover:border-gold/60
+                      hover:bg-gold/5
+                    "
+                  >
+                    <div className="mb-2 font-body text-xs uppercase tracking-[0.18em] text-gold">
+                      Story {story.story_number || index + 1}
+                    </div>
 
-                <div className="flex flex-wrap gap-3 text-cream/35 font-body text-sm">
-                  {story.story_date && <span>{story.story_date}</span>}
-                  {story.difficulty && <span>{story.difficulty}</span>}
-                </div>
-              </button>
-            ))}
+                    <h2 className="mb-2 font-display text-xl font-bold text-cream">
+                      {story.title}
+                    </h2>
 
-            {stories.length === 0 && (
-              <div className="text-cream/30 font-body italic">
+                    <div className="flex flex-wrap gap-3 font-body text-sm text-cream-muted">
+                      {story.story_date && (
+                        <span>{story.story_date}</span>
+                      )}
+
+                      {story.difficulty && (
+                        <span className="rounded-full border border-gold-border bg-gold/5 px-2.5 py-0.5 text-gold">
+                          {story.difficulty}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="theme-card-shadow rounded-2xl border border-gold-border bg-navy-light px-6 py-14 text-center font-body italic text-cream-faint">
                 No stories available yet.
               </div>
             )}
+          </>
+        )}
+
+        {storyLoading && (
+          <div className="py-16 text-center font-body text-cream-muted">
+            Loading story...
           </div>
         )}
 
-        {selected && (
-          <div className="grid lg:grid-cols-2 gap-6">
-            <section className="border border-gold-border rounded-2xl p-6 bg-navy-light">
-              <div className="text-gold font-body text-s uppercase tracking-[0.18em] mb-2">
-                Story {selected.story_number}
-              </div>
-
-              <h2 className="font-display font-bold text-cream text-2xl mb-2">
-                {selected.title}
-              </h2>
-
-              <div className="text-cream/35 font-body text-sm mb-5">
-                {selected.story_date}
-                {selected.difficulty ? ` • ${selected.difficulty}` : ""}
-              </div>
-
-              <div className="whitespace-pre-wrap text-cream/80 text-lg font-body leading-8">
-                {selected.content}
-              </div>
-
-              {selected.vocab_items?.length > 0 && (
-                <div className="mt-8">
-                  <h3 className="font-display font-semibold text-cream mb-3">
-                    Vocabulary in this story
-                  </h3>
-
-                  <div className="flex flex-wrap gap-2">
-                    {selected.vocab_items.map((v) => (
-                      <span
-                        key={v.id}
-                        className="border border-gold-border rounded-full px-3 py-1 text-sm text-cream/70"
-                      >
-                        {v.article ? `${v.article} ` : ""}
-                        {v.german_word} → {v.english_word}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {selected.important_points?.length > 0 && (
-                <div className="mt-8">
-                  <h3 className="font-display font-semibold text-cream mb-3">
-                    Important points
-                  </h3>
-
-                  <ul className="list-disc pl-5 text-cream/60 font-body space-y-1">
-                    {selected.important_points.map((point, i) => (
-                      <li key={i}>{point}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </section>
-
-            <section className="border border-gold-border rounded-2xl p-6 bg-navy-light">
-              <div className="flex items-center gap-4 mb-5">
-                <div>
-                  <h3 className="font-display font-semibold text-cream text-xl">
-                    Typing Practice
-                  </h3>
-                  <p className="text-cream/35 font-body text-sm">
-                    Type the story for 10 minutes.
-                  </p>
-                </div>
-
-                <div className="ml-auto text-gold font-display text-2xl">
-                  {minutes}:{secs}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3 mb-5">
-                <div className="border border-gold-border rounded-lg p-3">
-                  <div className="text-cream/30 text-xs font-body">Accuracy</div>
-                  <div className="text-cream font-display text-xl">{accuracy}%</div>
-                </div>
-
-                <div className="border border-gold-border rounded-lg p-3">
-                  <div className="text-cream/30 text-xs font-body">Typed</div>
-                  <div className="text-cream font-display text-xl">{typedChars}</div>
-                </div>
-
-                <div className="border border-gold-border rounded-lg p-3">
-                  <div className="text-cream/30 text-xs font-body">Correct</div>
-                  <div className="text-cream font-display text-xl">{correctChars}</div>
-                </div>
-              </div>
-
-              <textarea
-                value={typed}
-                onChange={(e) => {
-                  setTyped(e.target.value);
-                  if (!running && seconds > 0) setRunning(true);
+        {!storyLoading && selected && (
+          <>
+            <div className="mb-6 hidden items-center gap-2 rounded-2xl border border-gold-border bg-navy-light p-2 lg:flex">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode("read");
+                  setRunning(false);
                 }}
-                placeholder="Start typing the story here..."
-                className="w-full min-h-[360px] bg-navy border border-gold-border rounded-lg px-4 py-3 text-cream font-body outline-none focus:border-gold/60 placeholder:text-cream/25"
-              />
+                className={
+                  viewMode === "read"
+                    ? "btn-primary flex-1"
+                    : "btn-neutral flex-1"
+                }
+              >
+                Read Story
+              </button>
 
-              <div className="flex gap-3 mt-4">
-                <button
-                  onClick={() => setRunning((v) => !v)}
-                  className="btn-gold"
-                >
-                  {running ? "Pause" : "Start"}
-                </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("practice")}
+                className={
+                  viewMode === "practice"
+                    ? "btn-primary flex-1"
+                    : "btn-neutral flex-1"
+                }
+              >
+                Typing Practice
+              </button>
+            </div>
 
-                <button
-                  onClick={() => {
-                    setTyped("");
-                    setSeconds(600);
-                    setRunning(false);
-                  }}
-                  className="border border-gold-border text-cream/70 px-4 py-2 rounded-lg hover:border-gold/50"
-                >
-                  Reset
-                </button>
-              </div>
-            </section>
-          </div>
+            <div className="lg:hidden">
+              <StoryReader selected={selected} />
+            </div>
+
+            <div className="hidden lg:block">
+              {viewMode === "read" ? (
+                <StoryReader selected={selected} />
+              ) : (
+                <TypingPractice
+                  selected={selected}
+                  typed={typed}
+                  setTyped={setTyped}
+                  seconds={seconds}
+                  running={running}
+                  setRunning={setRunning}
+                  minutes={minutes}
+                  secs={secs}
+                  accuracy={accuracy}
+                  typedChars={typedChars}
+                  correctChars={correctChars}
+                  onReset={resetPractice}
+                />
+              )}
+            </div>
+          </>
         )}
+      </div>
+    </div>
+  );
+}
+
+function StoryReader({ selected }) {
+  return (
+    <section className="theme-card-shadow rounded-2xl border border-gold-border bg-navy-light p-6 md:p-8">
+      <div className="mb-2 font-body text-xs uppercase tracking-[0.18em] text-gold">
+        Story {selected.story_number}
+      </div>
+
+      <h2 className="mb-2 font-display text-2xl font-bold text-cream md:text-3xl">
+        {selected.title}
+      </h2>
+
+      <div className="mb-6 font-body text-sm text-cream-muted">
+        {selected.story_date}
+        {selected.difficulty
+          ? ` • ${selected.difficulty}`
+          : ""}
+      </div>
+
+      <div className="whitespace-pre-wrap font-body text-lg leading-8 text-cream">
+        {selected.content}
+      </div>
+
+      {selected.vocab_items?.length > 0 && (
+        <div className="mt-8">
+          <h3 className="mb-3 font-display font-semibold text-cream">
+            Vocabulary in this story
+          </h3>
+
+          <div className="flex flex-wrap gap-2">
+            {selected.vocab_items.map((vocab) => (
+              <span
+                key={vocab.id}
+                className="
+                  rounded-full border
+                  border-gold-border
+                  bg-gold/5 px-3 py-1
+                  font-body text-sm
+                  text-cream-muted
+                "
+              >
+                {vocab.article ? `${vocab.article} ` : ""}
+                <span className="text-cream">
+                  {vocab.german_word}
+                </span>
+                {" → "}
+                {vocab.english_word}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {selected.important_points?.length > 0 && (
+        <div className="mt-8">
+          <h3 className="mb-3 font-display font-semibold text-cream">
+            Important points
+          </h3>
+
+          <ul className="list-disc space-y-2 pl-5 font-body text-cream-muted">
+            {selected.important_points.map((point, index) => (
+              <li key={`${point}-${index}`}>
+                {point}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TypingPractice({
+  selected,
+  typed,
+  setTyped,
+  seconds,
+  running,
+  setRunning,
+  minutes,
+  secs,
+  accuracy,
+  typedChars,
+  correctChars,
+  onReset,
+}) {
+  return (
+    <div className="grid gap-6 xl:grid-cols-2">
+      <section className="theme-card-shadow rounded-2xl border border-gold-border bg-navy-light p-6">
+        <div className="mb-2 font-body text-xs uppercase tracking-[0.18em] text-gold">
+          Source Story
+        </div>
+
+        <h2 className="mb-4 font-display text-2xl font-bold text-cream">
+          {selected.title}
+        </h2>
+
+        <div className="max-h-[650px] overflow-y-auto whitespace-pre-wrap pr-2 font-body text-lg leading-8 text-cream">
+          {selected.content}
+        </div>
+      </section>
+
+      <section className="theme-card-shadow rounded-2xl border border-gold-border bg-navy-light p-6">
+        <div className="mb-5 flex items-center gap-4">
+          <div>
+            <h3 className="font-display text-xl font-semibold text-cream">
+              Typing Practice
+            </h3>
+
+            <p className="font-body text-sm text-cream-muted">
+              Type the story for ten minutes.
+            </p>
+          </div>
+
+          <div className="ml-auto font-display text-2xl text-gold">
+            {minutes}:{secs}
+          </div>
+        </div>
+
+        <div className="mb-5 grid grid-cols-3 gap-3">
+          <StatCard label="Accuracy" value={`${accuracy}%`} />
+          <StatCard label="Typed" value={typedChars} />
+          <StatCard label="Correct" value={correctChars} />
+        </div>
+
+        <textarea
+          value={typed}
+          onChange={(event) => {
+            setTyped(event.target.value);
+
+            if (!running && seconds > 0) {
+              setRunning(true);
+            }
+          }}
+          placeholder="Start typing the story here..."
+          className="
+            theme-input min-h-[430px]
+            w-full resize-y rounded-xl
+            border border-gold-border
+            bg-input-bg px-4 py-3
+            font-body text-base leading-7
+            text-cream outline-none
+            focus:border-gold
+            focus:ring-2 focus:ring-gold/15
+          "
+        />
+
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              if (seconds > 0) {
+                setRunning((current) => !current);
+              }
+            }}
+            className="btn-primary"
+          >
+            {running ? "Pause" : "Start"}
+          </button>
+
+          <button
+            type="button"
+            onClick={onReset}
+            className="btn-neutral"
+          >
+            Reset
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function StatCard({ label, value }) {
+  return (
+    <div className="rounded-xl border border-gold-border bg-navy-card p-3">
+      <div className="font-body text-xs text-cream-faint">
+        {label}
+      </div>
+
+      <div className="font-display text-xl text-cream">
+        {value}
       </div>
     </div>
   );

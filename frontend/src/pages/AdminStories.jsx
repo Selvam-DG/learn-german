@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   adminCreate,
   adminListStories,
@@ -27,6 +27,18 @@ const makeBlankStory = () => ({
   vocab_ids: [],
 });
 
+function createStorySnapshot(story) {
+  return JSON.stringify({
+    story_number: story.story_number || "",
+    title: story.title || "",
+    story_date: story.story_date || "",
+    content: story.content || "",
+    important_points_text: story.important_points_text || "",
+    difficulty: story.difficulty || "easy",
+    vocab_ids: [...(story.vocab_ids || [])].sort((a, b) => a - b),
+  });
+}
+
 const VOCAB_BLANK = {
   german_word: "",
   english_word: "",
@@ -36,34 +48,29 @@ const VOCAB_BLANK = {
   phrases: "",
 };
 
-const inputCls = `w-full bg-navy border border-gold-border rounded-xl px-4 py-3
+const inputCls = `theme-input w-full bg-input-bg border border-gold-border rounded-xl px-4 py-3
                   text-cream font-body text-base outline-none
-                  focus:border-gold focus:ring-1 focus:ring-gold/30 transition-all
-                  placeholder:text-cream/25`;
+                  focus:border-gold focus:ring-2 focus:ring-gold/15 transition-all`;
 
-const selectCls = `w-full bg-navy border border-gold-border rounded-xl px-4 py-3
+const selectCls = `w-full bg-input-bg border border-gold-border rounded-xl px-4 py-3
                    text-cream font-body text-base outline-none cursor-pointer
-                   focus:border-gold focus:ring-1 focus:ring-gold/30 transition-all`;
+                   focus:border-gold focus:ring-2 focus:ring-gold/15 transition-all`;
 
-const primaryBtn = `inline-flex items-center justify-center rounded-xl px-5 py-3
-                    bg-gold text-navy font-body font-bold text-sm tracking-wide
-                    hover:brightness-110 hover:shadow-[0_0_24px_rgba(212,175,55,0.25)]
-                    transition-all cursor-pointer`;
+const primaryBtn = `btn-primary rounded-xl px-5 py-3 text-sm tracking-wide`;
 
-const secondaryBtn = `inline-flex items-center justify-center rounded-xl px-4 py-2.5
-                      border border-gold-border text-cream/75 bg-gold/5 font-body text-sm
-                      hover:border-gold/60 hover:text-cream hover:bg-gold/10
-                      transition-all cursor-pointer`;
+const secondaryBtn = `btn-outline rounded-xl px-4 py-2.5 text-sm`;
 
-const dangerBtn = `inline-flex items-center justify-center rounded-xl px-4 py-2.5
-                   border border-red-400/25 text-red-300/80 bg-red-500/5 font-body text-sm
-                   hover:border-red-400/60 hover:text-red-300 hover:bg-red-500/10
-                   transition-all cursor-pointer`;
+const dangerBtn = `btn-danger rounded-xl px-4 py-2.5 text-sm`;
 
 const actionBtn = `text-xs font-body border px-3 py-1.5 rounded-lg transition-all cursor-pointer bg-transparent`;
 
 export default function AdminStories() {
   const navigate = useNavigate();
+
+  const savedSnapshotRef = useRef(
+    createStorySnapshot(makeBlankStory()),
+  );
+  const allowNavigationRef = useRef(false);
 
   const [stories, setStories] = useState([]);
   const [vocab, setVocab] = useState([]);
@@ -81,6 +88,24 @@ export default function AdminStories() {
 
   const [showNewVocabForm, setShowNewVocabForm] = useState(false);
   const [newVocab, setNewVocab] = useState(VOCAB_BLANK);
+
+  const hasStoryContent = Boolean(
+    form.title.trim() ||
+    form.content.trim() ||
+    form.important_points_text.trim() ||
+    form.story_number ||
+    form.vocab_ids.length > 0,
+  );
+
+  const hasLoadedStory =
+    editingId !== null && hasStoryContent;
+
+  const hasUnsavedChanges =
+    hasLoadedStory ||
+    (
+      hasStoryContent &&
+      createStorySnapshot(form) !== savedSnapshotRef.current
+    );
 
   async function load() {
     setLoading(true);
@@ -116,6 +141,104 @@ export default function AdminStories() {
 
     load();
   }, []);
+
+  useEffect(() => {
+    function handleBeforeUnload(event) {
+      if (
+        !hasUnsavedChanges ||
+        allowNavigationRef.current
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener(
+      "beforeunload",
+      handleBeforeUnload,
+    );
+
+    return () => {
+      window.removeEventListener(
+        "beforeunload",
+        handleBeforeUnload,
+      );
+    };
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    function handleDocumentClick(event) {
+      if (
+        !hasUnsavedChanges ||
+        allowNavigationRef.current ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+
+      const link = event.target.closest("a[href]");
+
+      if (!link) {
+        return;
+      }
+
+      const href = link.getAttribute("href");
+
+      if (
+        !href ||
+        href.startsWith("#") ||
+        href.startsWith("mailto:") ||
+        href.startsWith("tel:")
+      ) {
+        return;
+      }
+
+      const destination = new URL(
+        link.href,
+        window.location.href,
+      );
+
+      const current = new URL(
+        window.location.href,
+      );
+
+      if (
+        destination.pathname === current.pathname &&
+        destination.search === current.search &&
+        destination.hash === current.hash
+      ) {
+        return;
+      }
+
+      const confirmed = window.confirm(
+        "You have unsaved story changes. Leave this page without saving?",
+      );
+
+      if (!confirmed) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
+      allowNavigationRef.current = true;
+    }
+
+    document.addEventListener(
+      "click",
+      handleDocumentClick,
+      true,
+    );
+
+    return () => {
+      document.removeEventListener(
+        "click",
+        handleDocumentClick,
+        true,
+      );
+    };
+  }, [hasUnsavedChanges]);
 
   useEffect(() => {
     const term = vocabSearch.trim();
@@ -170,6 +293,39 @@ export default function AdminStories() {
   function clearMessages() {
     setErr("");
     setSuccess("");
+  }
+
+  function confirmDiscardChanges() {
+    if (!hasUnsavedChanges) {
+      return true;
+    }
+
+    return window.confirm(
+      "You have unsaved story changes. Discard them and continue?",
+    );
+  }
+
+  function navigateSafely(pathname) {
+    if (!confirmDiscardChanges()) {
+      return;
+    }
+
+    allowNavigationRef.current = true;
+    navigate(pathname);
+  }
+
+  function resetStoryForm() {
+    const blankStory = makeBlankStory();
+
+    setForm(blankStory);
+    savedSnapshotRef.current =
+      createStorySnapshot(blankStory);
+
+    setEditingId(null);
+    setVocabSearch("");
+    setVocabResults([]);
+    setShowNewVocabForm(false);
+    setNewVocab(VOCAB_BLANK);
   }
 
   function toggleVocab(id) {
@@ -241,11 +397,10 @@ export default function AdminStories() {
         setSuccess("Story created successfully.");
       }
 
-      setForm(makeBlankStory());
-      setEditingId(null);
-      setVocabSearch("");
-      setVocabResults([]);
-      setShowNewVocabForm(false);
+      allowNavigationRef.current = true;
+      resetStoryForm();
+      allowNavigationRef.current = false;
+
       await load();
     } catch (e) {
       setErr(e.message || "Save failed.");
@@ -253,41 +408,61 @@ export default function AdminStories() {
   }
 
   function startEdit(story) {
-    clearMessages();
-    setEditingId(story.id);
+    if (
+      editingId !== story.id &&
+      !confirmDiscardChanges()
+    ) {
+      return;
+    }
 
-    const storyVocabItems = story.vocab_items || [];
+    clearMessages();
+
+    const storyVocabItems =
+      story.vocab_items || [];
 
     setVocab((current) => {
-        const merged = [...current];
+      const merged = [...current];
 
-        storyVocabItems.forEach((item) => {
-        if (!merged.some((x) => x.id === item.id)) {
-            merged.push(item);
+      storyVocabItems.forEach((item) => {
+        if (!merged.some((value) => value.id === item.id)) {
+          merged.push(item);
         }
-        });
+      });
 
-        return merged;
+      return merged;
     });
 
-    setForm({
-        story_number: story.story_number || "",
-        title: story.title || "",
-        story_date: story.story_date || todayDate(),
-        content: story.content || "",
-        difficulty: story.difficulty || "easy",
-        important_points_text: Array.isArray(story.important_points)
+    const nextForm = {
+      story_number: story.story_number || "",
+      title: story.title || "",
+      story_date: story.story_date || todayDate(),
+      content: story.content || "",
+      difficulty: story.difficulty || "easy",
+      important_points_text: Array.isArray(
+        story.important_points,
+      )
         ? story.important_points.join("\n")
         : "",
-        vocab_ids: storyVocabItems.map((v) => v.id),
-    });
+      vocab_ids: storyVocabItems.map(
+        (item) => item.id,
+      ),
+    };
+
+    setEditingId(story.id);
+    setForm(nextForm);
+
+    savedSnapshotRef.current =
+      createStorySnapshot(nextForm);
 
     setVocabSearch("");
     setVocabResults([]);
     setShowNewVocabForm(false);
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  }
 
   async function removeStory(id) {
     const ok = window.confirm("Delete this story?");
@@ -301,7 +476,9 @@ export default function AdminStories() {
       await load();
 
       if (editingId === id) {
-        cancelEdit();
+        allowNavigationRef.current = true;
+        resetStoryForm();
+        allowNavigationRef.current = false;
       }
     } catch {
       setErr("Delete failed.");
@@ -309,13 +486,12 @@ export default function AdminStories() {
   }
 
   function cancelEdit() {
+    if (!confirmDiscardChanges()) {
+      return;
+    }
+
     clearMessages();
-    setEditingId(null);
-    setForm(makeBlankStory());
-    setVocabSearch("");
-    setVocabResults([]);
-    setShowNewVocabForm(false);
-    setNewVocab(VOCAB_BLANK);
+    resetStoryForm();
   }
 
   async function createAndAttachVocab() {
@@ -365,14 +541,14 @@ export default function AdminStories() {
   }
 
   return (
-    <div className="pt-16 min-h-screen bg-navy">
+    <div className="pt-16 min-h-screen bg-navy text-cream">
       <div className="max-w-7xl mx-auto px-6 py-10">
         <div className="flex flex-wrap items-center gap-4 mb-8">
           <div>
             <h1 className="font-display font-bold text-cream text-4xl">
               Admin Stories
             </h1>
-            <p className="text-cream/45 font-body mt-2 text-base">
+            <p className="text-cream-muted font-body mt-2 text-base">
               Add daily stories, attach vocabulary, and manage typing practice content.
             </p>
           </div>
@@ -380,7 +556,7 @@ export default function AdminStories() {
           <div className="ml-auto flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={() => navigate("/admin")}
+              onClick={() => navigateSafely("/admin")}
               className={secondaryBtn}
             >
               ← Back to Dashboard
@@ -395,29 +571,35 @@ export default function AdminStories() {
         </div>
 
         {err && (
-          <p className="text-red-300 text-sm font-body bg-red-500/10 border border-red-400/25 rounded-xl px-4 py-3 mb-6">
+          <p className="text-[var(--theme-danger-text)] text-sm font-body bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] rounded-xl px-4 py-3 mb-6">
             {err}
           </p>
         )}
 
         {success && (
-          <p className="text-green-300 text-sm font-body bg-green-500/10 border border-green-400/25 rounded-xl px-4 py-3 mb-6">
+          <p className="text-[var(--theme-success-text)] text-sm font-body bg-[var(--theme-success-bg)] border border-[var(--theme-success-border)] rounded-xl px-4 py-3 mb-6">
             {success}
           </p>
         )}
 
         <form
           onSubmit={saveStory}
-          className="border border-gold-border rounded-3xl p-6 md:p-8 mb-10 bg-navy-light shadow-[0_0_40px_rgba(0,0,0,0.18)]"
+          className="border border-gold-border rounded-3xl p-6 md:p-8 mb-10 bg-navy-light theme-card-shadow"
         >
           <div className="flex flex-wrap items-start gap-3 mb-6">
             <div>
               <h2 className="font-display font-bold text-cream text-2xl">
                 {editingId ? "Edit Story" : "Add New Story"}
               </h2>
-              <p className="text-cream/40 font-body text-base mt-1">
+              <p className="text-cream-muted font-body text-base mt-1">
                 Use a larger story box for comfortable writing and typing practice.
               </p>
+
+              {hasUnsavedChanges && (
+                <span className="mt-3 inline-flex rounded-full border border-gold-border bg-gold/10 px-3 py-1 font-body text-xs font-semibold text-gold">
+                  Unsaved changes
+                </span>
+              )}
             </div>
 
             <button type="submit" className={`${primaryBtn} ml-auto`}>
@@ -427,7 +609,7 @@ export default function AdminStories() {
 
           <div className="grid md:grid-cols-4 gap-4 mb-4">
             <div>
-              <label className="block text-cream/40 font-body text-sm mb-2">
+              <label className="block text-cream-muted font-body text-sm mb-2">
                 Story number
               </label>
               <input
@@ -443,7 +625,7 @@ export default function AdminStories() {
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-cream/40 font-body text-sm mb-2">
+              <label className="block text-cream-muted font-body text-sm mb-2">
                 Title
               </label>
               <input
@@ -458,7 +640,7 @@ export default function AdminStories() {
             </div>
 
             <div>
-              <label className="block text-cream/40 font-body text-sm mb-2">
+              <label className="block text-cream-muted font-body text-sm mb-2">
                 Date
               </label>
               <input
@@ -476,7 +658,7 @@ export default function AdminStories() {
 
           <div className="grid md:grid-cols-4 gap-4 mb-5">
             <div>
-              <label className="block text-cream/40 font-body text-sm mb-2">
+              <label className="block text-cream-muted font-body text-sm mb-2">
                 Difficulty
               </label>
               <select
@@ -493,7 +675,7 @@ export default function AdminStories() {
             </div>
 
             <div className="md:col-span-3 flex items-end">
-              <div className="w-full rounded-xl border border-gold-border bg-gold/5 px-4 py-3 text-cream/45 font-body text-sm">
+              <div className="w-full rounded-xl border border-gold-border bg-gold/5 px-4 py-3 text-cream-muted font-body text-sm">
                 Selected vocabulary:{" "}
                 <span className="text-gold font-semibold">{selectedVocab.length}</span>
               </div>
@@ -501,7 +683,7 @@ export default function AdminStories() {
           </div>
 
           <div className="mb-5">
-            <label className="block text-cream/40 font-body text-sm mb-2">
+            <label className="block text-cream-muted font-body text-sm mb-2">
               Story content
             </label>
             <textarea
@@ -516,7 +698,7 @@ export default function AdminStories() {
           </div>
 
           <div className="mb-7">
-            <label className="block text-cream/40 font-body text-sm mb-2">
+            <label className="block text-cream-muted font-body text-sm mb-2">
               Important points
             </label>
             <textarea
@@ -532,13 +714,13 @@ export default function AdminStories() {
             />
           </div>
 
-          <div className="rounded-3xl border border-gold-border bg-navy p-5 md:p-6 mb-7">
+          <div className="rounded-3xl border border-gold-border bg-navy-card p-5 md:p-6 mb-7">
             <div className="flex flex-wrap items-center gap-3 mb-5">
                 <div>
                 <h3 className="font-display font-bold text-cream text-xl">
                     Vocabulary in this story
                 </h3>
-                <p className="text-cream/40 font-body text-sm mt-1">
+                <p className="text-cream-muted font-body text-sm mt-1">
                     Attach existing words or create a new word for this story.
                 </p>
                 </div>
@@ -554,7 +736,7 @@ export default function AdminStories() {
 
             <div className="grid lg:grid-cols-[1fr_1.2fr] gap-5">
                 {/* Left: Selected vocab */}
-                <div className="border border-gold-border rounded-2xl bg-navy-light p-4">
+                <div className="border border-gold-border rounded-2xl bg-navy-light p-4 theme-card-shadow">
                 <div className="flex items-center mb-3">
                     <h4 className="font-display font-semibold text-cream">
                     Selected Words
@@ -570,18 +752,18 @@ export default function AdminStories() {
                     {selectedVocab.map((v) => (
                         <span
                         key={v.id}
-                        className="inline-flex items-center gap-2 border border-gold-border bg-gold/5 rounded-full px-3 py-1.5 text-sm text-cream/80"
+                        className="inline-flex items-center gap-2 border border-gold-border bg-gold/5 rounded-full px-3 py-1.5 text-sm text-cream-muted"
                         >
                         <span>
                             {v.article ? `${v.article} ` : ""}
                             <span className="text-cream">{v.german_word}</span>
-                            <span className="text-cream/40"> → {v.english_word}</span>
+                            <span className="text-cream-muted"> → {v.english_word}</span>
                         </span>
 
                         <button
                             type="button"
                             onClick={() => removeSelectedVocab(v.id)}
-                            className="text-red-300/80 hover:text-red-300 text-base leading-none"
+                            className="text-[var(--theme-danger-text)] hover:opacity-80 text-base leading-none"
                             title="Remove from story"
                         >
                             ×
@@ -590,15 +772,15 @@ export default function AdminStories() {
                     ))}
                     </div>
                 ) : (
-                    <div className="rounded-xl border border-gold-border/60 bg-navy p-4 text-cream/35 font-body text-sm">
+                    <div className="rounded-xl border border-gold-border/60 bg-navy-card p-4 text-cream-faint font-body text-sm">
                     No vocabulary selected yet. Search on the right and click a word to attach it.
                     </div>
                 )}
                 </div>
 
                 {/* Right: Search */}
-                <div className="border border-gold-border rounded-2xl bg-navy-light p-4">
-                <label className="block text-cream/45 font-body text-sm mb-2">
+                <div className="border border-gold-border rounded-2xl bg-navy-light p-4 theme-card-shadow">
+                <label className="block text-cream-muted font-body text-sm mb-2">
                     Search vocabulary
                 </label>
 
@@ -609,15 +791,15 @@ export default function AdminStories() {
                     onChange={(e) => setVocabSearch(e.target.value)}
                 />
 
-                <div className="border border-gold-border rounded-2xl bg-navy overflow-hidden min-h-[170px]">
+                <div className="border border-gold-border rounded-2xl bg-input-bg overflow-hidden min-h-[170px]">
                     {vocabSearchTerm.length < 2 && (
-                    <div className="px-4 py-5 text-cream/35 font-body text-sm">
+                    <div className="px-4 py-5 text-cream-faint font-body text-sm">
                         Type at least 2 characters to search.
                     </div>
                     )}
 
                     {searchingVocab && (
-                    <div className="px-4 py-5 text-cream/35 font-body text-sm">
+                    <div className="px-4 py-5 text-cream-faint font-body text-sm">
                         Searching vocabulary...
                     </div>
                     )}
@@ -625,7 +807,7 @@ export default function AdminStories() {
                     {!searchingVocab &&
                     vocabSearchTerm.length >= 2 &&
                     matchingVocab.length === 0 && (
-                        <div className="px-4 py-5 text-cream/35 font-body text-sm">
+                        <div className="px-4 py-5 text-cream-faint font-body text-sm">
                         No matching word found. Use “Add New Word”.
                         </div>
                     )}
@@ -643,7 +825,7 @@ export default function AdminStories() {
                             {v.german_word}
                         </span>
 
-                        <span className="text-cream/50 font-body text-base">
+                        <span className="text-cream-muted font-body text-base">
                             → {v.english_word}
                         </span>
 
@@ -653,7 +835,7 @@ export default function AdminStories() {
                         </div>
 
                         {v.phrases && (
-                        <div className="text-cream/40 font-body text-sm mt-1">
+                        <div className="text-cream-muted font-body text-sm mt-1">
                             {v.phrases}
                         </div>
                         )}
@@ -787,18 +969,18 @@ export default function AdminStories() {
             <h2 className="font-display font-bold text-cream text-2xl">
               Existing Stories
             </h2>
-            <p className="text-cream/40 font-body text-sm mt-1">
+            <p className="text-cream-muted font-body text-sm mt-1">
               Edit or remove previously created stories.
             </p>
           </div>
 
-          <span className="ml-auto text-cream/35 font-body text-sm">
+          <span className="ml-auto text-cream-faint font-body text-sm">
             {stories.length} stor{stories.length === 1 ? "y" : "ies"}
           </span>
         </div>
 
         {loading && (
-          <div className="text-cream/35 font-body py-8">
+          <div className="text-cream-faint font-body py-8">
             Loading stories...
           </div>
         )}
@@ -808,7 +990,7 @@ export default function AdminStories() {
             {stories.map((story) => (
               <div
                 key={story.id}
-                className="border border-gold-border rounded-2xl p-5 bg-navy-light hover:border-gold/40 transition-colors"
+                className="border border-gold-border rounded-2xl p-5 bg-navy-light theme-card-shadow hover:border-gold/50 transition-colors"
               >
                 <div className="flex flex-wrap gap-3 items-center mb-3">
                   <span className="text-gold font-body text-xs uppercase tracking-[0.18em]">
@@ -819,7 +1001,7 @@ export default function AdminStories() {
                     {story.title}
                   </span>
 
-                  <span className="text-cream/40 font-body text-sm">
+                  <span className="text-cream-muted font-body text-sm">
                     {story.story_date}
                   </span>
 
@@ -830,7 +1012,7 @@ export default function AdminStories() {
                   <button
                     type="button"
                     onClick={() => startEdit(story)}
-                    className={`${actionBtn} ml-auto border-gold-border text-cream/70 bg-gold/5 hover:border-gold/70 hover:text-cream hover:bg-gold/10`}
+                    className={`${actionBtn} btn-outline ml-auto`}
                   >
                     Edit
                   </button>
@@ -838,13 +1020,13 @@ export default function AdminStories() {
                   <button
                     type="button"
                     onClick={() => removeStory(story.id)}
-                    className={`${actionBtn} border-red-400/25 text-red-300/80 bg-red-500/5 hover:border-red-400/60 hover:text-red-300 hover:bg-red-500/10`}
+                    className={`${actionBtn} btn-danger`}
                   >
                     Delete
                   </button>
                 </div>
 
-                <p className="text-cream/50 font-body text-base line-clamp-3 mb-4 leading-7">
+                <p className="text-cream-muted font-body text-base line-clamp-3 mb-4 leading-7">
                   {story.content}
                 </p>
 
@@ -853,7 +1035,7 @@ export default function AdminStories() {
                     {story.vocab_items.map((v) => (
                       <span
                         key={v.id}
-                        className="text-xs text-cream/60 border border-gold-border bg-gold/5 rounded-full px-2.5 py-1"
+                        className="text-xs text-cream-muted border border-gold-border bg-gold/5 rounded-full px-2.5 py-1"
                       >
                         {v.article ? `${v.article} ` : ""}
                         {v.german_word}
@@ -861,7 +1043,7 @@ export default function AdminStories() {
                     ))}
                   </div>
                 ) : (
-                  <div className="text-cream/25 text-sm font-body">
+                  <div className="text-cream-faint text-sm font-body">
                     No vocabulary attached.
                   </div>
                 )}
@@ -869,7 +1051,7 @@ export default function AdminStories() {
             ))}
 
             {stories.length === 0 && (
-              <div className="text-center py-12 text-cream/25 font-body italic">
+              <div className="text-center py-12 text-cream-faint font-body italic">
                 No stories found.
               </div>
             )}
