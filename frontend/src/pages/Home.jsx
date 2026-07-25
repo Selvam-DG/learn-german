@@ -255,6 +255,13 @@ export default function Home() {
           >
             Read Stories
           </button>
+          <button
+            type="button"
+            onClick={() => navigate("/cefr-test")}
+            className="btn-neutral"
+          >
+            Check your German Level
+          </button>
 
           <button
             type="button"

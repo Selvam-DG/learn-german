@@ -607,3 +607,431 @@ html[data-theme="light"] .pos-badge {
     transparent
   );
 }
+
+
+.cefr-test {
+  /* map to your real design tokens instead of generic fallbacks */
+  --cefr-bg: var(--theme-bg);
+  --cefr-surface: var(--theme-card);       /* elevated card/panel background */
+  --cefr-text: var(--theme-text);
+  --cefr-muted: var(--theme-text-secondary);
+  --cefr-border: var(--theme-border);
+  --cefr-accent: var(--theme-accent);
+
+  --cefr-correct: var(--theme-success-text);
+  --cefr-correct-bg: var(--theme-success-bg);
+  --cefr-incorrect: var(--theme-danger-text);
+  --cefr-incorrect-bg: var(--theme-danger-bg);
+
+  color: var(--cefr-text);
+  max-width: 960px;
+  margin: 0 auto;
+
+  /* clear the fixed navbar: 64px (h-16) on mobile, 72px (lg:h-[72px]) on desktop,
+     plus a little breathing room below it */
+  padding: 6rem 1.25rem 4rem;
+}
+
+@media (min-width: 1024px) {
+  .cefr-test {
+    padding-top: 7rem;
+  }
+}
+
+/* The active-test layout (.cefr-test--active) sets its own grid but still
+   inherits this padding-top since it shares the .cefr-test class — no
+   separate override needed there. */
+
+/* Swap surfaces from page-background to card-background so panels read as
+   elevated, matching the rest of your app (level cards, sidebar, question
+   panel, review items all sit on --theme-card rather than --theme-bg): */
+.cefr-level-card,
+.cefr-sidebar,
+.cefr-question-panel,
+.cefr-fill-input {
+  background: var(--cefr-surface);
+}
+
+
+ 
+.cefr-test__error {
+  color: var(--cefr-incorrect);
+  margin-top: 1rem;
+}
+ 
+/* ---------------- Intro ---------------- */
+ 
+.cefr-intro__eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  color: var(--cefr-muted);
+}
+ 
+.cefr-intro__header h1 {
+  margin: 0.4rem 0 0.6rem;
+  font-size: 2rem;
+}
+ 
+.cefr-intro__header p {
+  color: var(--cefr-muted);
+  max-width: 40rem;
+}
+ 
+.cefr-intro__rules {
+  margin-top: 2rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--cefr-border);
+  border-radius: 12px;
+}
+ 
+.cefr-intro__rules h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+ 
+.cefr-intro__rules ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  line-height: 1.6;
+}
+ 
+.cefr-intro__levels {
+  margin-top: 2.5rem;
+}
+ 
+.cefr-intro__level-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+ 
+.cefr-level-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1.25rem 0.5rem;
+  border: 1px solid var(--cefr-border);
+  border-radius: 12px;
+  background: var(--cefr-bg);
+  color: var(--cefr-text);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+ 
+.cefr-level-card:hover:not(:disabled) {
+  border-color: var(--cefr-accent);
+  transform: translateY(-2px);
+}
+ 
+.cefr-level-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+ 
+.cefr-level-card__code {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+ 
+.cefr-level-card__duration {
+  font-size: 0.8rem;
+  color: var(--cefr-muted);
+}
+ 
+.cefr-level-card__note {
+  font-size: 0.7rem;
+  color: var(--cefr-muted);
+}
+ 
+/* ---------------- Active test ---------------- */
+ 
+.cefr-test--active {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 2rem;
+  align-items: start;
+  max-width: 1080px;
+}
+ 
+.cefr-sidebar {
+  position: sticky;
+  top: 1rem;
+  border: 1px solid var(--cefr-border);
+  border-radius: 12px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+ 
+.cefr-timer {
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 0.5rem;
+  border-radius: 8px;
+  background: var(--cefr-border);
+  font-variant-numeric: tabular-nums;
+}
+ 
+.cefr-timer--low {
+  background: var(--cefr-incorrect-bg);
+  color: var(--cefr-incorrect);
+}
+ 
+.cefr-sidebar__progress {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--cefr-muted);
+  text-align: center;
+}
+ 
+.cefr-sidebar__grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.4rem;
+}
+ 
+.cefr-qnum {
+  aspect-ratio: 1;
+  border: 1px solid var(--cefr-border);
+  border-radius: 6px;
+  background: var(--cefr-bg);
+  color: var(--cefr-text);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+ 
+.cefr-qnum--answered {
+  background: var(--cefr-accent);
+  color: #fff;
+  border-color: var(--cefr-accent);
+}
+ 
+.cefr-qnum--current {
+  outline: 2px solid var(--cefr-text);
+  outline-offset: 1px;
+}
+ 
+.cefr-submit-btn {
+  background: var(--cefr-accent);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.6rem 1rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+ 
+.cefr-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+ 
+.cefr-question-panel {
+  border: 1px solid var(--cefr-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  min-height: 340px;
+  display: flex;
+  flex-direction: column;
+}
+ 
+.cefr-question-panel__meta {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--cefr-muted);
+}
+ 
+.cefr-question-panel__text {
+  margin: 0.5rem 0 1.5rem;
+  font-size: 1.3rem;
+  line-height: 1.4;
+}
+ 
+.cefr-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+ 
+.cefr-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--cefr-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+ 
+.cefr-option:has(input:checked) {
+  border-color: var(--cefr-accent);
+  background: color-mix(in srgb, var(--cefr-accent) 10%, transparent);
+}
+ 
+.cefr-fill-input {
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--cefr-border);
+  border-radius: 8px;
+  font-size: 1rem;
+  background: var(--cefr-bg);
+  color: var(--cefr-text);
+}
+ 
+.cefr-question-panel__nav {
+  margin-top: auto;
+  padding-top: 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+ 
+.cefr-question-panel__nav button:not(.cefr-submit-btn) {
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--cefr-border);
+  border-radius: 8px;
+  background: var(--cefr-bg);
+  color: var(--cefr-text);
+  cursor: pointer;
+}
+ 
+.cefr-question-panel__nav button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+ 
+/* ---------------- Results ---------------- */
+ 
+.cefr-score-banner {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1.5rem;
+  border-radius: 12px;
+  margin-bottom: 1.5rem;
+}
+ 
+.cefr-score-banner--pass {
+  background: var(--cefr-correct-bg);
+  color: var(--cefr-correct);
+}
+ 
+.cefr-score-banner--fail {
+  background: var(--cefr-incorrect-bg);
+  color: var(--cefr-incorrect);
+}
+ 
+.cefr-score-banner__level {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+ 
+.cefr-score-banner__percent {
+  font-size: 2rem;
+  font-weight: 800;
+}
+ 
+.cefr-score-banner__verdict {
+  margin-left: auto;
+  font-weight: 600;
+}
+ 
+.cefr-weak-topics {
+  margin-bottom: 1.5rem;
+}
+ 
+.cefr-review-item {
+  border-left: 4px solid var(--cefr-border);
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.75rem;
+  border-radius: 0 8px 8px 0;
+}
+ 
+.cefr-review-item--correct {
+  border-left-color: var(--cefr-correct);
+  background: color-mix(in srgb, var(--cefr-correct-bg) 60%, transparent);
+}
+ 
+.cefr-review-item--incorrect {
+  border-left-color: var(--cefr-incorrect);
+  background: color-mix(in srgb, var(--cefr-incorrect-bg) 60%, transparent);
+}
+ 
+.cefr-review-item__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+ 
+.cefr-review-item__num {
+  font-weight: 700;
+  color: var(--cefr-muted);
+}
+ 
+.badge-correct {
+  color: var(--cefr-correct);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+ 
+.badge-incorrect {
+  color: var(--cefr-incorrect);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+ 
+.cefr-review-item__question {
+  font-weight: 600;
+  margin: 0.2rem 0;
+}
+ 
+.cefr-review-item__answer,
+.cefr-review-item__correct {
+  margin: 0.15rem 0;
+  font-size: 0.95rem;
+}
+ 
+.cefr-review-item__correct strong {
+  color: var(--cefr-correct);
+}
+ 
+.cefr-review-item__explanation {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--cefr-muted);
+}
+ 
+.cefr-result-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+ 
+.cefr-result-actions button:not(.cefr-submit-btn) {
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--cefr-border);
+  border-radius: 8px;
+  background: var(--cefr-bg);
+  color: var(--cefr-text);
+  cursor: pointer;
+}
+ 
+/* ---------------- Mobile ---------------- */
+ 
+@media (max-width: 720px) {
+  .cefr-test--active {
+    grid-template-columns: 1fr;
+  }
+  .cefr-sidebar {
+    position: static;
+  }
+  .cefr-sidebar__grid {
+    grid-template-columns: repeat(10, 1fr);
+  }
+}

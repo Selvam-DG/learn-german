@@ -23,6 +23,11 @@ const LEARN_LINKS = [
     description: "Practice vocabulary exercises",
   },
   {
+    to: "/cefr-test",
+    label: "CEFR Test ",
+    description: "Check your German level",
+  },
+  {
     to: "/stories",
     label: "Stories",
     description: "Read daily German stories",

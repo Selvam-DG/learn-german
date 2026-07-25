@@ -12,6 +12,7 @@ import { isLoggedIn as hasAuthToken, clearTokens } from "./api";
 import CourseJournal from "./pages/CourseJournal"; 
 import CourseJournalDetail from "./pages/CourseJournalDetail"; 
 import AdminCourseJournal from "./pages/AdminCourseJournal";
+import CefrTest from "./pages/CefrTest";       
 
 function RequireAuth({ children }) {
   return hasAuthToken() ? children : <Navigate to="/login" replace />;
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="/course-journal" element={<CourseJournal />} /> 
         <Route path="/course-journal/:slug" element={<CourseJournalDetail />} />
         <Route path="/admin/course-journal" element={ <RequireAuth> <AdminCourseJournal /> </RequireAuth> } />
+        <Route path="/cefr-test" element={<CefrTest />} />  
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
