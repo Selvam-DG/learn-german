@@ -4,6 +4,7 @@ from .config import Config
 from .extensions import db, jwt, migrate
 from .api import register_blueprints
 from .models import Vocab, Story
+from app.new_models.cefr_test_models import CefrTestQuestion
 from datetime import timedelta
 import os
 from dotenv import load_dotenv
